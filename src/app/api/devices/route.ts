@@ -148,3 +148,33 @@ export async function PATCH(request: Request) {
 
   return NextResponse.json({ ok: true, device: data });
 }
+
+export async function DELETE(request: Request) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const id = (searchParams.get("id") ?? "").trim();
+
+  if (!DEVICE_ID_REGEX.test(id)) {
+    return NextResponse.json({ error: "Invalid device ID" }, { status: 400 });
+  }
+
+  const admin = createAdminClient();
+  const { error } = await admin.from("devices").delete().eq("id", id);
+
+  if (error) {
+    return NextResponse.json(
+      { error: "Gagal menghapus petak/pengelola." },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json({ ok: true });
+}

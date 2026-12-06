@@ -111,12 +111,26 @@ export async function POST(request: Request) {
   const admin = createAdminClient();
   const { data: device } = await admin
     .from("devices")
-    .select("id")
+    .select("id, last_seen_at")
     .eq("id", deviceId)
     .maybeSingle();
 
   if (!device) {
     return NextResponse.json({ error: "Device not found" }, { status: 404 });
+  }
+
+  const isOnline =
+    device.last_seen_at !== null &&
+    Date.now() - new Date(device.last_seen_at).getTime() < 90_000;
+
+  if (action === "open" && !isOnline) {
+    return NextResponse.json(
+      {
+        error:
+          "Perintah buka valve tidak bisa terkirim: ESP32 sedang Offline / mati.",
+      },
+      { status: 409 }
+    );
   }
 
   // Batalkan perintah pending lama agar perintah terbaru (termasuk stop darurat) diprioritaskan

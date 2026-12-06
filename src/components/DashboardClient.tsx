@@ -172,6 +172,14 @@ export function DashboardClient({
 
   async function handleOpenSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const targetDevice = devices.find((d) => d.id === selectedDeviceId);
+    if (!targetDevice || !isDeviceOnline(targetDevice.last_seen_at)) {
+      setFeedback({
+        type: "err",
+        text: `Perintah buka valve tidak bisa terkirim: ${selectedDeviceId} sedang Offline / mati.`,
+      });
+      return;
+    }
     const parsed = Number(targetInput);
     if (!Number.isFinite(parsed) || parsed <= 0) {
       setFeedback({
@@ -254,6 +262,44 @@ export function DashboardClient({
     }
   }
 
+  async function handleDeleteDevice(d: Device) {
+    if (
+      !window.confirm(
+        `Hapus petak "${d.name}" (${d.id}) beserta riwayatnya?`
+      )
+    ) {
+      return;
+    }
+    setSavingDevice(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/devices?id=${encodeURIComponent(d.id)}`,
+        { method: "DELETE" }
+      );
+      const json = await res.json();
+      if (!res.ok) {
+        setFeedback({
+          type: "err",
+          text: json.error || "Gagal menghapus petak.",
+        });
+        return;
+      }
+      if (editingDevice?.id === d.id) {
+        setEditingDevice(null);
+      }
+      setFeedback({
+        type: "ok",
+        text: `Petak '${d.name}' (${d.id}) berhasil dihapus.`,
+      });
+      await refreshData();
+    } catch {
+      setFeedback({ type: "err", text: "Gagal terhubung ke server." });
+    } finally {
+      setSavingDevice(false);
+    }
+  }
+
   async function handleLogout() {
     const supabase = createClient();
     await supabase.auth.signOut();
@@ -269,7 +315,13 @@ export function DashboardClient({
   ];
 
   const totalOnline = devices.filter((d) => isDeviceOnline(d.last_seen_at)).length;
-  const totalOpen = devices.filter((d) => d.is_valve_open).length;
+  const totalOpen = devices.filter(
+    (d) => isDeviceOnline(d.last_seen_at) && d.is_valve_open
+  ).length;
+  const selectedDevice = devices.find((d) => d.id === selectedDeviceId);
+  const selectedDeviceOnline = selectedDevice
+    ? isDeviceOnline(selectedDevice.last_seen_at)
+    : false;
   const totalLiterActive = devices.reduce(
     (sum, d) => sum + d.last_session_liter,
     0
@@ -510,12 +562,18 @@ export function DashboardClient({
                             </p>
                             <p
                               className={`mt-0.5 font-bold ${
-                                d.is_valve_open
+                                !online
+                                  ? "text-slate-400"
+                                  : d.is_valve_open
                                   ? "text-emerald-400"
                                   : "text-slate-300"
                               }`}
                             >
-                              {d.is_valve_open ? "TERBUKA" : "TERTUTUP"}
+                              {!online
+                                ? "OFF (Offline)"
+                                : d.is_valve_open
+                                ? "TERBUKA"
+                                : "TERTUTUP"}
                             </p>
                           </div>
                           <div className="rounded-xl border border-white/10 bg-slate-950/40 p-2.5">
@@ -609,6 +667,11 @@ export function DashboardClient({
                     🛑 Stop Darurat
                   </button>
                 </form>
+                {!selectedDeviceOnline && (
+                  <p className="mt-3 text-xs text-amber-300">
+                    ⚠️ Perangkat <strong>{selectedDeviceId}</strong> sedang Offline / mati. Perintah buka valve tidak dapat terkirim sampai ESP32 menyala kembali.
+                  </p>
+                )}
               </section>
 
               {/* Grafik Riwayat */}
@@ -826,13 +889,23 @@ export function DashboardClient({
                           {d.last_target_liter} L
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => startEditDevice(d)}
-                        className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-sky-300 hover:bg-white/10"
-                      >
-                        Edit
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => startEditDevice(d)}
+                          className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-sky-300 hover:bg-white/10"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingDevice}
+                          onClick={() => handleDeleteDevice(d)}
+                          className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-60"
+                        >
+                          Hapus
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
