@@ -79,9 +79,9 @@ export async function POST(request: Request) {
     last_session_liter: sessionLiter,
     last_seen_at: nowIso,
   };
-  if (targetLiter !== undefined) {
-    updatePayload.last_target_liter = targetLiter;
-  }
+  // Ponytail: targetLiter dari ingest ESP32 tidak boleh menimpa last_target_liter di tabel devices
+  // karena last_target_liter adalah master setting dari web.
+  // Kita hanya simpan targetLiter ke tabel sessions jika ada.
 
   const { data: updatedDevices, error: updateDeviceErr } = await admin
     .from("devices")
