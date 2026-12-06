@@ -2,10 +2,14 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { motion, useReducedMotion } from "motion/react";
+import { Droplets, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { MOTION_DURATION, MOTION_EASE_OUT } from "@/lib/design-tokens";
 
 export default function LoginPage() {
   const router = useRouter();
+  const prefersReduced = useReducedMotion();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -38,25 +42,53 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center p-4">
-      <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-white/[0.05] backdrop-blur-xl p-7 shadow-[0_24px_48px_rgba(2,6,23,0.65)]">
-        <div className="mb-7 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-sky-400/30 bg-sky-500/15 shadow-[0_0_24px_rgba(52,133,253,0.35)]">
-            <span className="text-2xl">💧</span>
+    <main
+      className="min-h-screen flex items-center justify-center p-4"
+      style={{ backgroundColor: "var(--bg)" }}
+    >
+      <motion.div
+        initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{
+          duration: MOTION_DURATION.transition,
+          ease: MOTION_EASE_OUT,
+        }}
+        className="w-full max-w-sm rounded-xl border p-6"
+        style={{
+          backgroundColor: "var(--card)",
+          borderColor: "var(--border)",
+        }}
+      >
+        <div className="mb-6 flex items-center gap-3">
+          <div
+            className="flex h-11 w-11 items-center justify-center rounded-lg border"
+            style={{
+              backgroundColor: "var(--water-soft)",
+              borderColor: "var(--border)",
+              color: "var(--water)",
+            }}
+          >
+            <Droplets className="h-5 w-5" />
           </div>
-          <h1 className="text-2xl font-extrabold tracking-wide text-white">
-            Hydro<span className="text-sky-400">Flow</span>
-          </h1>
-          <p className="mt-1 text-xs uppercase tracking-[0.2em] text-slate-400">
-            Irigasi Pemerataan Air IoT
-          </p>
+          <div>
+            <h1
+              className="text-xl font-bold tracking-tight"
+              style={{ color: "var(--text)" }}
+            >
+              HydroFlow
+            </h1>
+            <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+              Kontrol Irigasi Lahan
+            </p>
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label
               htmlFor="email"
-              className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5"
+              className="block text-xs font-semibold mb-1.5"
+              style={{ color: "var(--text)" }}
             >
               Email
             </label>
@@ -67,14 +99,20 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="admin@irigasi.local"
-              className="w-full rounded-xl border border-white/15 bg-slate-950/60 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500/30"
+              className="w-full min-h-[44px] rounded-lg border px-3 py-2 text-sm"
+              style={{
+                backgroundColor: "var(--card)",
+                borderColor: "var(--border)",
+                color: "var(--text)",
+              }}
             />
           </div>
 
           <div>
             <label
               htmlFor="password"
-              className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5"
+              className="block text-xs font-semibold mb-1.5"
+              style={{ color: "var(--text)" }}
             >
               Kata Sandi
             </label>
@@ -85,25 +123,44 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full rounded-xl border border-white/15 bg-slate-950/60 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500/30"
+              className="w-full min-h-[44px] rounded-lg border px-3 py-2 text-sm"
+              style={{
+                backgroundColor: "var(--card)",
+                borderColor: "var(--border)",
+                color: "var(--text)",
+              }}
             />
           </div>
 
           {error && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2.5 text-sm text-rose-200">
+            <div
+              className="rounded-lg border px-3 py-2.5 text-sm font-medium"
+              style={{
+                backgroundColor: "var(--danger-soft)",
+                borderColor: "var(--danger)",
+                color: "var(--danger)",
+              }}
+            >
               {error}
             </div>
           )}
 
-          <button
+          <motion.button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-gradient-to-r from-[#3485FD] to-sky-400 py-2.5 text-sm font-bold text-white shadow-[0_8px_24px_rgba(52,133,253,0.4)] hover:brightness-110 disabled:opacity-60 transition"
+            whileTap={prefersReduced ? undefined : { scale: 0.98 }}
+            transition={{ duration: MOTION_DURATION.micro }}
+            className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg text-sm font-semibold disabled:opacity-60 cursor-pointer"
+            style={{
+              backgroundColor: "var(--primary)",
+              color: "var(--primary-fg)",
+            }}
           >
-            {loading ? "Memproses..." : "Masuk ke Dashboard"}
-          </button>
+            {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+            {loading ? "Memproses..." : "Masuk"}
+          </motion.button>
         </form>
-      </div>
+      </motion.div>
     </main>
   );
 }

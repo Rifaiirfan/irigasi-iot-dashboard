@@ -1,31 +1,78 @@
 @import "tailwindcss";
 
 :root {
-  --hf-bg: #050415;
-  --hf-text: #e2e8f0;
+  --bg: #F5F2EA;
+  --bg-subtle: #ECE7DA;
+  --card: #FFFFFF;
+  --border: #E2DDD0;
+  --text: #1F2A24;
+  --text-muted: #5B665F;
+  --primary: #2F5D3A;
+  --primary-fg: #FFFFFF;
+  --primary-soft: #E8F0EA;
+  --water: #1F6FB2;
+  --water-soft: #E7F1FA;
+  --amber: #B7791F;
+  --amber-soft: #FEF7E6;
+  --danger: #B3261E;
+  --danger-fg: #FFFFFF;
+  --danger-soft: #FDECEC;
+}
+
+[data-theme="dark"] {
+  --bg: #161816;
+  --bg-subtle: #1D201D;
+  --card: #1F221F;
+  --border: #313631;
+  --text: #F0EEE9;
+  --text-muted: #A6ADA8;
+  --primary: #4F8F5F;
+  --primary-fg: #FFFFFF;
+  --primary-soft: #223126;
+  --water: #58A6E8;
+  --water-soft: #1B2A38;
+  --amber: #E0A33A;
+  --amber-soft: #302614;
+  --danger: #E25B53;
+  --danger-fg: #FFFFFF;
+  --danger-soft: #361E1E;
 }
 
 body {
-  background:
-    radial-gradient(1100px 700px at 85% -10%, rgba(52, 133, 253, 0.18), transparent 60%),
-    radial-gradient(900px 650px at -10% 110%, rgba(139, 92, 246, 0.14), transparent 55%),
-    linear-gradient(160deg, #07081f 0%, #0a0c2e 45%, #050415 100%);
-  background-attachment: fixed;
-  color: var(--hf-text);
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body), sans-serif;
   min-height: 100vh;
 }
 
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+h1, h2, h3, .font-display {
+  font-family: var(--font-display), sans-serif;
 }
-::-webkit-scrollbar-track {
-  background: #07081f;
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
-::-webkit-scrollbar-thumb {
-  background: #1e2a4a;
-  border-radius: 8px;
+
+*:focus-visible {
+  outline: 2px solid var(--water);
+  outline-offset: 2px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #3485fd;
+
+@keyframes onlinePulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.animate-online-dot {
+  animation: onlinePulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-online-dot {
+    animation: none;
+  }
 }
