@@ -7,6 +7,7 @@ create extension if not exists "pgcrypto";
 create table if not exists public.devices (
   id text primary key,
   name text not null,
+  owner_name text,
   is_valve_open boolean not null default false,
   last_flow_lpm double precision not null default 0,
   last_session_liter double precision not null default 0,

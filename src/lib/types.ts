@@ -1,6 +1,7 @@
 export interface Device {
   id: string;
   name: string;
+  owner_name?: string | null;
   is_valve_open: boolean;
   last_flow_lpm: number;
   last_session_liter: number;

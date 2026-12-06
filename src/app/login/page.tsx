@@ -38,17 +38,17 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-sm bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-        <div className="mb-6 text-center">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 font-bold text-xl mb-3">
-            💧
+    <main className="min-h-screen flex items-center justify-center p-4">
+      <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-white/[0.05] backdrop-blur-xl p-7 shadow-[0_24px_48px_rgba(2,6,23,0.65)]">
+        <div className="mb-7 text-center">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-sky-400/30 bg-sky-500/15 shadow-[0_0_24px_rgba(52,133,253,0.35)]">
+            <span className="text-2xl">💧</span>
           </div>
-          <h1 className="text-xl font-bold text-slate-900">
-            Irigasi Pintar IoT
+          <h1 className="text-2xl font-extrabold tracking-wide text-white">
+            Hydro<span className="text-sky-400">Flow</span>
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Masuk untuk memantau dan mengontrol petak lahan
+          <p className="mt-1 text-xs uppercase tracking-[0.2em] text-slate-400">
+            Irigasi Pemerataan Air IoT
           </p>
         </div>
 
@@ -56,7 +56,7 @@ export default function LoginPage() {
           <div>
             <label
               htmlFor="email"
-              className="block text-sm font-medium text-slate-700 mb-1"
+              className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5"
             >
               Email
             </label>
@@ -66,15 +66,15 @@ export default function LoginPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@contoh.com"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+              placeholder="admin@irigasi.local"
+              className="w-full rounded-xl border border-white/15 bg-slate-950/60 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500/30"
             />
           </div>
 
           <div>
             <label
               htmlFor="password"
-              className="block text-sm font-medium text-slate-700 mb-1"
+              className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5"
             >
               Kata Sandi
             </label>
@@ -85,12 +85,12 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+              className="w-full rounded-xl border border-white/15 bg-slate-950/60 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500/30"
             />
           </div>
 
           {error && (
-            <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-sm text-rose-700">
+            <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2.5 text-sm text-rose-200">
               {error}
             </div>
           )}
@@ -98,9 +98,9 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 transition"
+            className="w-full rounded-xl bg-gradient-to-r from-[#3485FD] to-sky-400 py-2.5 text-sm font-bold text-white shadow-[0_8px_24px_rgba(52,133,253,0.4)] hover:brightness-110 disabled:opacity-60 transition"
           >
-            {loading ? "Memproses..." : "Masuk"}
+            {loading ? "Memproses..." : "Masuk ke Dashboard"}
           </button>
         </form>
       </div>
