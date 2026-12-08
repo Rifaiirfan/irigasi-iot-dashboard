@@ -44,6 +44,7 @@ interface DashboardClientProps {
 }
 
 type NavTab = "overview" | "equalization" | "history" | "usage" | "manage";
+type ControlMode = "manual" | "auto";
 
 export function DashboardClient({
   initialDevices,
@@ -78,6 +79,9 @@ export function DashboardClient({
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
+  // Mode kontrol per petak. Default manual; pilihan disimpan di browser.
+  const [controlMode, setControlMode] = useState<ControlMode>("manual");
+
   // Pelacakan status perintah untuk Stepper animasi
   const [trackedCmd, setTrackedCmd] = useState<{
     deviceId: string;
@@ -108,6 +112,20 @@ export function DashboardClient({
       setTargetInput(String(first.last_target_liter));
     }
   }, [devices, selectedDeviceId]);
+
+  // Muat mode kontrol petak yang sedang dipilih.
+  useEffect(() => {
+    if (!selectedDeviceId) return;
+    const saved = window.localStorage.getItem(`hf_mode_${selectedDeviceId}`);
+    setControlMode(saved === "auto" ? "auto" : "manual");
+  }, [selectedDeviceId]);
+
+  function changeControlMode(mode: ControlMode) {
+    setControlMode(mode);
+    if (selectedDeviceId) {
+      window.localStorage.setItem(`hf_mode_${selectedDeviceId}`, mode);
+    }
+  }
 
   function toggleTheme() {
     const next = theme === "light" ? "dark" : "light";
@@ -727,6 +745,8 @@ export function DashboardClient({
                   targetInput={targetInput}
                   sending={sending}
                   trackedCmd={trackedCmd}
+                  mode={controlMode}
+                  onModeChange={changeControlMode}
                   onSelectDevice={selectDevice}
                   onTargetInputChange={setTargetInput}
                   onSubmitOpen={handleOpenSubmit}

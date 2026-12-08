@@ -23,6 +23,8 @@ interface OverviewTabProps {
   targetInput: string;
   sending: boolean;
   trackedCmd: { deviceId: string; phase: CommandPhase } | null;
+  mode: "manual" | "auto";
+  onModeChange: (mode: "manual" | "auto") => void;
   onSelectDevice: (device: Device) => void;
   onTargetInputChange: (value: string) => void;
   onSubmitOpen: (e: React.FormEvent) => void;
@@ -86,6 +88,8 @@ export function OverviewTab({
   targetInput,
   sending,
   trackedCmd,
+  mode,
+  onModeChange,
   onSelectDevice,
   onTargetInputChange,
   onSubmitOpen,
@@ -289,6 +293,69 @@ export function OverviewTab({
               <StatusPill status={status} />
             </div>
           </div>
+
+          {/* Pemilih mode kontrol */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span
+              className="text-[11px] font-semibold uppercase tracking-wider"
+              style={{ color: "var(--text-muted)" }}
+            >
+              Mode kontrol
+            </span>
+            <div
+              className="inline-flex rounded-lg border p-0.5"
+              style={{
+                borderColor: "var(--border)",
+                backgroundColor: "var(--bg-subtle)",
+              }}
+            >
+              {(
+                [
+                  { value: "manual", label: "Manual" },
+                  { value: "auto", label: "Otomatis" },
+                ] as const
+              ).map((item) => {
+                const active = mode === item.value;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    onClick={() => onModeChange(item.value)}
+                    aria-pressed={active}
+                    className="min-h-[32px] rounded-md px-3 text-xs font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: active ? "var(--card)" : "transparent",
+                      color: active ? "var(--text)" : "var(--text-muted)",
+                      boxShadow: active
+                        ? "0 1px 2px rgba(0,0,0,0.08)"
+                        : "none",
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {status !== "offline" && mode === "auto" && (
+            <div
+              className="rounded-lg border p-3 text-xs"
+              style={{
+                backgroundColor: "var(--water-soft)",
+                borderColor: "var(--water)",
+                color: "var(--text)",
+              }}
+            >
+              <p className="font-semibold" style={{ color: "var(--water)" }}>
+                Mode otomatis
+              </p>
+              <p className="mt-0.5" style={{ color: "var(--text-muted)" }}>
+                Jadwal otomatis belum dikonfigurasi. Kontrol manual di bawah
+                tetap bisa dipakai sebagai override.
+              </p>
+            </div>
+          )}
 
           {status === "offline" ? (
             <div className="space-y-3">
@@ -527,7 +594,11 @@ export function OverviewTab({
                   ) : (
                     <Play className="h-4 w-4" />
                   )}
-                  {sending ? "Mengirim..." : "Buka Valve"}
+                  {sending
+                    ? "Mengirim..."
+                    : mode === "auto"
+                    ? "Buka Manual (Override)"
+                    : "Buka Valve"}
                 </button>
               </form>
 
