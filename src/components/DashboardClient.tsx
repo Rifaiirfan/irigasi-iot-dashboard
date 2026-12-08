@@ -13,9 +13,7 @@ import {
   Loader2,
   LogOut,
   Moon,
-  OctagonAlert,
   Pencil,
-  Play,
   Plus,
   RefreshCw,
   Scale,
@@ -26,16 +24,15 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { Device, IrrigationSession, Reading } from "@/lib/types";
+import { calcDiffPercent, formatTime } from "@/lib/format";
+import { isDeviceOnline } from "@/lib/device";
 import {
   MOTION_DURATION,
   MOTION_EASE_OUT,
-  MOTION_STAGGER,
 } from "@/lib/design-tokens";
 import { HistoryChart } from "./HistoryChart";
-import { AnimatedNumber } from "./ui/AnimatedNumber";
-import { OnlineBadge, ValveStatusBadge } from "./ui/StatusBadge";
-import { VolumeProgress } from "./ui/VolumeProgress";
-import { CommandStepper, type CommandPhase } from "./ui/CommandStepper";
+import { OverviewTab } from "./OverviewTab";
+import { type CommandPhase } from "./ui/CommandStepper";
 import { DashboardSkeleton } from "./ui/DashboardSkeleton";
 import { Toast, type ToastMessage } from "./ui/Toast";
 
@@ -47,28 +44,6 @@ interface DashboardClientProps {
 }
 
 type NavTab = "overview" | "equalization" | "history" | "usage" | "manage";
-
-function isDeviceOnline(lastSeenAt: string | null): boolean {
-  if (!lastSeenAt) return false;
-  return Date.now() - new Date(lastSeenAt).getTime() < 90_000;
-}
-
-function formatTime(iso: string | null): string {
-  if (!iso) return "-";
-  return new Date(iso).toLocaleString("id-ID", {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function calcDiffPercent(actual: number, target: number): string {
-  if (target <= 0) return "0.0%";
-  const diff = ((actual - target) / target) * 100;
-  const sign = diff > 0 ? "+" : "";
-  return `${sign}${diff.toFixed(1)}%`;
-}
 
 export function DashboardClient({
   initialDevices,
@@ -123,6 +98,16 @@ export function DashboardClient({
     }, 500);
     return () => clearTimeout(t);
   }, []);
+
+  // Pastikan fokus selalu menunjuk petak yang masih ada.
+  useEffect(() => {
+    if (devices.length === 0) return;
+    if (!devices.some((d) => d.id === selectedDeviceId)) {
+      const first = devices[0];
+      setSelectedDeviceId(first.id);
+      setTargetInput(String(first.last_target_liter));
+    }
+  }, [devices, selectedDeviceId]);
 
   function toggleTheme() {
     const next = theme === "light" ? "dark" : "light";
@@ -454,34 +439,10 @@ export function DashboardClient({
     { id: "manage", label: "Petak & Pengelola", shortLabel: "Petak", Icon: Sprout },
   ];
 
-  const totalOnline = devices.filter((d) => isDeviceOnline(d.last_seen_at)).length;
-  const totalOpen = devices.filter(
-    (d) => isDeviceOnline(d.last_seen_at) && d.is_valve_open
-  ).length;
-  const totalLiterActive = devices.reduce(
-    (sum, d) => sum + d.last_session_liter,
-    0
-  );
-
-  // Fokus utama: petak yang sedang menyiram, atau petak terpilih
-  const activeIrrigatingDevice = devices.find(
-    (d) => isDeviceOnline(d.last_seen_at) && d.is_valve_open
-  );
-  const focusDevice =
-    activeIrrigatingDevice ??
-    devices.find((d) => d.id === selectedDeviceId) ??
-    devices[0];
-  const otherDevices = devices.filter((d) => d.id !== focusDevice?.id);
-
-  const selectedDevice = devices.find((d) => d.id === selectedDeviceId);
-  const selectedDeviceOnline = selectedDevice
-    ? isDeviceOnline(selectedDevice.last_seen_at)
-    : false;
-
-  const getStaggerDelay = (index: number) => {
-    if (prefersReduced || initialAnimatedRef.current) return 0;
-    return Math.min(index * MOTION_STAGGER.step, MOTION_STAGGER.maxDelay);
-  };
+  function selectDevice(d: Device) {
+    setSelectedDeviceId(d.id);
+    setTargetInput(String(d.last_target_liter));
+  }
 
   return (
     <div className="min-h-screen flex flex-col pb-20 lg:pb-0">
@@ -760,421 +721,19 @@ export function DashboardClient({
             >
               {/* TAB 1: RINGKASAN & KONTROL */}
               {activeTab === "overview" && (
-                <>
-                  {/* Baris ringkasan kompak */}
-                  <div
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm"
-                    style={{
-                      backgroundColor: "var(--card)",
-                      borderColor: "var(--border)",
-                    }}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span style={{ color: "var(--text-muted)" }}>Online:</span>
-                      <strong className="tabular-nums">
-                        {totalOnline} / {devices.length}
-                      </strong>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span style={{ color: "var(--text-muted)" }}>
-                        Valve terbuka:
-                      </span>
-                      <strong
-                        className="tabular-nums"
-                        style={{ color: "var(--primary)" }}
-                      >
-                        {totalOpen}
-                      </strong>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span style={{ color: "var(--text-muted)" }}>
-                        Total sesi aktif:
-                      </span>
-                      <strong
-                        className="tabular-nums"
-                        style={{ color: "var(--water)" }}
-                      >
-                        {totalLiterActive.toFixed(2)} L
-                      </strong>
-                    </div>
-                  </div>
-
-                  {/* Fokus Utama: Petak Sedang Menyiram / Terpilih */}
-                  {devices.length === 0 ? (
-                    <div
-                      className="rounded-xl border border-dashed p-8 text-center text-sm"
-                      style={{
-                        backgroundColor: "var(--card)",
-                        borderColor: "var(--border)",
-                        color: "var(--text-muted)",
-                      }}
-                    >
-                      Belum ada petak terdaftar. Tambahkan petak di menu{" "}
-                      <strong>Petak &amp; Pengelola</strong>.
-                    </div>
-                  ) : (
-                    focusDevice && (() => {
-                      const online = isDeviceOnline(focusDevice.last_seen_at);
-                      const isIrrigating = online && focusDevice.is_valve_open;
-                      return (
-                        <motion.section
-                          initial={
-                            initialAnimatedRef.current || prefersReduced
-                              ? false
-                              : { opacity: 0, y: 10 }
-                          }
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{
-                            duration: MOTION_DURATION.transition,
-                            ease: MOTION_EASE_OUT,
-                          }}
-                          className="rounded-xl border p-4 sm:p-5 space-y-4"
-                          style={{
-                            backgroundColor: "var(--card)",
-                            borderColor: isIrrigating
-                              ? "var(--primary)"
-                              : "var(--border)",
-                          }}
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                              <p
-                                className="text-[11px] font-semibold uppercase tracking-wider"
-                                style={{
-                                  color: isIrrigating
-                                    ? "var(--primary)"
-                                    : "var(--text-muted)",
-                                }}
-                              >
-                                {isIrrigating
-                                  ? "Sedang Menyiram"
-                                  : "Fokus Petak"}
-                              </p>
-                              <h2 className="font-display text-xl font-bold mt-0.5">
-                                {focusDevice.name}
-                              </h2>
-                              <p
-                                className="text-xs"
-                                style={{ color: "var(--text-muted)" }}
-                              >
-                                {focusDevice.id}
-                                {focusDevice.owner_name
-                                  ? ` • ${focusDevice.owner_name}`
-                                  : ""}
-                              </p>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                              <OnlineBadge online={online} />
-                              <ValveStatusBadge
-                                online={online}
-                                isOpen={focusDevice.is_valve_open}
-                              />
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-3">
-                            <div
-                              className="rounded-lg border p-3"
-                              style={{
-                                backgroundColor: "var(--bg-subtle)",
-                                borderColor: "var(--border)",
-                              }}
-                            >
-                              <p
-                                className="text-xs"
-                                style={{ color: "var(--text-muted)" }}
-                              >
-                                Debit aliran
-                              </p>
-                              <p
-                                className="font-display text-2xl sm:text-3xl font-bold mt-1"
-                                style={{ color: "var(--water)" }}
-                              >
-                                <AnimatedNumber
-                                  value={focusDevice.last_flow_lpm}
-                                />{" "}
-                                <span className="text-sm font-normal">
-                                  L/mnt
-                                </span>
-                              </p>
-                            </div>
-
-                            <div
-                              className="rounded-lg border p-3"
-                              style={{
-                                backgroundColor: "var(--bg-subtle)",
-                                borderColor: "var(--border)",
-                              }}
-                            >
-                              <p
-                                className="text-xs"
-                                style={{ color: "var(--text-muted)" }}
-                              >
-                                Terkirim sesi ini
-                              </p>
-                              <p
-                                className="font-display text-2xl sm:text-3xl font-bold mt-1"
-                                style={{ color: "var(--text)" }}
-                              >
-                                <AnimatedNumber
-                                  value={focusDevice.last_session_liter}
-                                />{" "}
-                                <span className="text-sm font-normal">L</span>
-                              </p>
-                            </div>
-                          </div>
-
-                          <VolumeProgress
-                            actual={focusDevice.last_session_liter}
-                            target={focusDevice.last_target_liter}
-                          />
-
-                          {trackedCmd &&
-                            trackedCmd.deviceId === focusDevice.id && (
-                              <CommandStepper
-                                phase={trackedCmd.phase}
-                                deviceId={trackedCmd.deviceId}
-                              />
-                            )}
-
-                          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                            <span
-                              className="text-xs"
-                              style={{ color: "var(--text-muted)" }}
-                            >
-                              Pembaruan terakhir:{" "}
-                              {formatTime(focusDevice.last_seen_at)}
-                            </span>
-
-                            <button
-                              type="button"
-                              disabled={sending}
-                              onClick={() =>
-                                sendCommand(focusDevice.id, "stop")
-                              }
-                              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold active:scale-[0.98] disabled:opacity-60 cursor-pointer"
-                              style={{
-                                backgroundColor: "var(--danger)",
-                                color: "var(--danger-fg)",
-                              }}
-                            >
-                              <OctagonAlert className="h-4 w-4" />
-                              Stop Darurat
-                            </button>
-                          </div>
-                        </motion.section>
-                      );
-                    })()
-                  )}
-
-                  {/* Petak Lainnya (Sekunder, Ringkas) */}
-                  {otherDevices.length > 0 && (
-                    <section className="space-y-2.5">
-                      <h3
-                        className="text-xs font-semibold uppercase tracking-wider"
-                        style={{ color: "var(--text-muted)" }}
-                      >
-                        Petak Lainnya
-                      </h3>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        {otherDevices.map((d, idx) => {
-                          const online = isDeviceOnline(d.last_seen_at);
-                          const isSelected = d.id === selectedDeviceId;
-                          return (
-                            <motion.button
-                              key={d.id}
-                              type="button"
-                              onClick={() => {
-                                setSelectedDeviceId(d.id);
-                                setTargetInput(String(d.last_target_liter));
-                              }}
-                              initial={
-                                initialAnimatedRef.current || prefersReduced
-                                  ? false
-                                  : { opacity: 0, y: 8 }
-                              }
-                              animate={{ opacity: 1, y: 0 }}
-                              transition={{
-                                duration: MOTION_DURATION.transition,
-                                delay: getStaggerDelay(idx + 1),
-                                ease: MOTION_EASE_OUT,
-                              }}
-                              whileTap={
-                                prefersReduced ? undefined : { scale: 0.98 }
-                              }
-                              className="text-left rounded-xl border p-3.5 space-y-2.5 cursor-pointer"
-                              style={{
-                                backgroundColor: "var(--card)",
-                                borderColor: isSelected
-                                  ? "var(--primary)"
-                                  : "var(--border)",
-                              }}
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <div>
-                                  <p className="font-display font-bold text-sm">
-                                    {d.name}
-                                  </p>
-                                  <p
-                                    className="text-xs"
-                                    style={{ color: "var(--text-muted)" }}
-                                  >
-                                    {d.owner_name || d.id}
-                                  </p>
-                                </div>
-                                <ValveStatusBadge
-                                  online={online}
-                                  isOpen={d.is_valve_open}
-                                />
-                              </div>
-
-                              <div className="flex items-center justify-between text-xs tabular-nums">
-                                <span style={{ color: "var(--water)" }}>
-                                  {d.last_flow_lpm.toFixed(2)} L/mnt
-                                </span>
-                                <span style={{ color: "var(--text)" }}>
-                                  {d.last_session_liter.toFixed(2)} /{" "}
-                                  {d.last_target_liter.toFixed(2)} L
-                                </span>
-                              </div>
-                            </motion.button>
-                          );
-                        })}
-                      </div>
-                    </section>
-                  )}
-
-                  {/* Form Kontrol Valve */}
-                  <section
-                    className="rounded-xl border p-4 sm:p-5 space-y-3"
-                    style={{
-                      backgroundColor: "var(--card)",
-                      borderColor: "var(--border)",
-                    }}
-                  >
-                    <h3 className="font-display text-base font-bold">
-                      Kirim Perintah Valve
-                    </h3>
-                    <form
-                      onSubmit={handleOpenSubmit}
-                      className="grid gap-3 sm:grid-cols-4 sm:items-end"
-                    >
-                      <div>
-                        <label
-                          htmlFor="select-petak"
-                          className="block text-xs font-medium mb-1"
-                          style={{ color: "var(--text-muted)" }}
-                        >
-                          Petak
-                        </label>
-                        <select
-                          id="select-petak"
-                          value={selectedDeviceId}
-                          onChange={(e) => setSelectedDeviceId(e.target.value)}
-                          className="w-full min-h-[44px] rounded-lg border px-3 text-sm"
-                          style={{
-                            backgroundColor: "var(--card)",
-                            borderColor: "var(--border)",
-                            color: "var(--text)",
-                          }}
-                        >
-                          {devices.map((d) => (
-                            <option key={d.id} value={d.id}>
-                              {d.name} ({d.id})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="target-liter"
-                          className="block text-xs font-medium mb-1"
-                          style={{ color: "var(--text-muted)" }}
-                        >
-                          Target Liter
-                        </label>
-                        <input
-                          id="target-liter"
-                          type="number"
-                          step="0.1"
-                          min="0.1"
-                          max="10000"
-                          value={targetInput}
-                          onChange={(e) => setTargetInput(e.target.value)}
-                          className="w-full min-h-[44px] rounded-lg border px-3 text-sm tabular-nums"
-                          style={{
-                            backgroundColor: "var(--card)",
-                            borderColor: "var(--border)",
-                            color: "var(--text)",
-                          }}
-                        />
-                      </div>
-
-                      <motion.button
-                        type="submit"
-                        disabled={sending}
-                        whileTap={prefersReduced ? undefined : { scale: 0.98 }}
-                        transition={{ duration: MOTION_DURATION.micro }}
-                        className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:opacity-60 cursor-pointer"
-                        style={{
-                          backgroundColor: "var(--primary)",
-                          color: "var(--primary-fg)",
-                        }}
-                      >
-                        {sending ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Play className="h-4 w-4" />
-                        )}
-                        {sending ? "Mengirim..." : "Buka Valve"}
-                      </motion.button>
-
-                      <button
-                        type="button"
-                        disabled={sending}
-                        onClick={() => sendCommand(selectedDeviceId, "stop")}
-                        className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold active:scale-[0.98] disabled:opacity-60 cursor-pointer"
-                        style={{
-                          backgroundColor: "var(--danger)",
-                          color: "var(--danger-fg)",
-                        }}
-                      >
-                        <OctagonAlert className="h-4 w-4" />
-                        Stop Darurat
-                      </button>
-                    </form>
-
-                    {!selectedDeviceOnline && selectedDevice && (
-                      <p
-                        className="text-xs font-medium flex items-center gap-1.5"
-                        style={{ color: "var(--amber)" }}
-                      >
-                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                        Perangkat {selectedDeviceId} sedang offline. Perintah buka
-                        valve tidak bisa terkirim sampai ESP32 menyala.
-                      </p>
-                    )}
-                  </section>
-
-                  {/* Grafik Riwayat */}
-                  <section
-                    className="rounded-xl border p-4 sm:p-5 space-y-3"
-                    style={{
-                      backgroundColor: "var(--card)",
-                      borderColor: "var(--border)",
-                    }}
-                  >
-                    <h3 className="font-display text-base font-bold">
-                      Grafik Riwayat ({selectedDeviceId})
-                    </h3>
-                    <HistoryChart
-                      readings={readings}
-                      selectedDeviceId={selectedDeviceId}
-                    />
-                  </section>
-                </>
+                <OverviewTab
+                  devices={devices}
+                  selectedDeviceId={selectedDeviceId}
+                  targetInput={targetInput}
+                  sending={sending}
+                  trackedCmd={trackedCmd}
+                  onSelectDevice={selectDevice}
+                  onTargetInputChange={setTargetInput}
+                  onSubmitOpen={handleOpenSubmit}
+                  onStop={(id) => sendCommand(id, "stop")}
+                  prefersReduced={!!prefersReduced}
+                  initialAnimatedRef={initialAnimatedRef}
+                />
               )}
 
               {/* TAB 2: PEMERATAAN AIR */}
@@ -1277,6 +836,7 @@ export function DashboardClient({
 
               {/* TAB 3: RIWAYAT SESI */}
               {activeTab === "history" && (
+                <div className="space-y-5">
                 <section
                   className="rounded-xl border p-4 sm:p-5 space-y-4"
                   style={{
@@ -1359,6 +919,49 @@ export function DashboardClient({
                     </div>
                   )}
                 </section>
+
+                <section
+                  className="rounded-xl border p-4 sm:p-5 space-y-3"
+                  style={{
+                    backgroundColor: "var(--card)",
+                    borderColor: "var(--border)",
+                  }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-display text-base font-bold">
+                        Grafik Debit &amp; Volume
+                      </h3>
+                      <p
+                        className="text-xs"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        Pergerakan debit dan volume sesi per petak.
+                      </p>
+                    </div>
+                    <select
+                      value={selectedDeviceId}
+                      onChange={(e) => setSelectedDeviceId(e.target.value)}
+                      className="min-h-[40px] rounded-lg border px-3 text-sm"
+                      style={{
+                        backgroundColor: "var(--card)",
+                        borderColor: "var(--border)",
+                        color: "var(--text)",
+                      }}
+                    >
+                      {devices.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name} ({d.id})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <HistoryChart
+                    readings={readings}
+                    selectedDeviceId={selectedDeviceId}
+                  />
+                </section>
+                </div>
               )}
 
               {/* TAB 4: PEMAKAIAN */}
