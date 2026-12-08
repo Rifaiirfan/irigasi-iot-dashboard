@@ -6,6 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   AlertTriangle,
   Bell,
+  ClipboardList,
   Droplets,
   History,
   LayoutGrid,
@@ -45,7 +46,7 @@ interface DashboardClientProps {
   userEmail: string;
 }
 
-type NavTab = "overview" | "equalization" | "history" | "manage";
+type NavTab = "overview" | "equalization" | "history" | "usage" | "manage";
 
 function isDeviceOnline(lastSeenAt: string | null): boolean {
   if (!lastSeenAt) return false;
@@ -87,6 +88,9 @@ export function DashboardClient({
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [activeTab, setActiveTab] = useState<NavTab>("overview");
   const [notifOpen, setNotifOpen] = useState(false);
+  const [usageMonth, setUsageMonth] = useState<string>(() =>
+    new Date().toISOString().slice(0, 7)
+  );
 
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>(
     initialDevices[0]?.id ?? "petak-1"
@@ -222,6 +226,55 @@ export function DashboardClient({
     }
     return list;
   }, [devices, sessions]);
+
+  const usageRows = useMemo(() => {
+    const monthKey = (iso: string) => {
+      const d = new Date(iso);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    };
+
+    return devices.map((d) => {
+      const monthSessions = sessions.filter(
+        (s) => s.device_id === d.id && monthKey(s.started_at) === usageMonth
+      );
+      const completed = monthSessions.filter((s) => s.status === "completed");
+      const active = monthSessions.filter((s) => s.status === "active");
+      const totalTarget = completed.reduce((sum, s) => sum + s.target_liter, 0);
+      const totalActual = completed.reduce((sum, s) => sum + s.actual_liter, 0);
+      const sessionCount = completed.length;
+      const avgActual = sessionCount > 0 ? totalActual / sessionCount : 0;
+      const lastSession = monthSessions[0] ?? null;
+
+      return {
+        deviceId: d.id,
+        deviceName: d.name,
+        ownerName: d.owner_name?.trim() || "-",
+        sessionCount,
+        activeCount: active.length,
+        totalTarget,
+        totalActual,
+        avgActual,
+        diffPercent: calcDiffPercent(totalActual, totalTarget),
+        lastWatering: lastSession?.started_at ?? null,
+        isOnline: isDeviceOnline(d.last_seen_at),
+      };
+    });
+  }, [devices, sessions, usageMonth]);
+
+  const usageTotals = useMemo(() => {
+    const sessionCount = usageRows.reduce((sum, r) => sum + r.sessionCount, 0);
+    const activeCount = usageRows.reduce((sum, r) => sum + r.activeCount, 0);
+    const totalTarget = usageRows.reduce((sum, r) => sum + r.totalTarget, 0);
+    const totalActual = usageRows.reduce((sum, r) => sum + r.totalActual, 0);
+    return {
+      sessionCount,
+      activeCount,
+      totalTarget,
+      totalActual,
+      avgActual: sessionCount > 0 ? totalActual / sessionCount : 0,
+      diffPercent: calcDiffPercent(totalActual, totalTarget),
+    };
+  }, [usageRows]);
 
   async function sendCommand(
     deviceId: string,
@@ -397,6 +450,7 @@ export function DashboardClient({
     { id: "overview", label: "Ringkasan & Kontrol", shortLabel: "Ringkasan", Icon: LayoutGrid },
     { id: "equalization", label: "Pemerataan Air", shortLabel: "Pemerataan", Icon: Scale },
     { id: "history", label: "Riwayat Sesi", shortLabel: "Riwayat", Icon: History },
+    { id: "usage", label: "Pemakaian", shortLabel: "Pemakaian", Icon: ClipboardList },
     { id: "manage", label: "Petak & Pengelola", shortLabel: "Petak", Icon: Sprout },
   ];
 
@@ -1307,7 +1361,202 @@ export function DashboardClient({
                 </section>
               )}
 
-              {/* TAB 4: KELOLA PETAK & PENGELOLA */}
+              {/* TAB 4: PEMAKAIAN */}
+              {activeTab === "usage" && (
+                <section
+                  className="rounded-xl border p-4 sm:p-5 space-y-4"
+                  style={{
+                    backgroundColor: "var(--card)",
+                    borderColor: "var(--border)",
+                  }}
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                      <h2 className="font-display text-lg font-bold">
+                        Pemakaian Air per Petak
+                      </h2>
+                      <p
+                        className="text-xs mt-0.5"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        Rekap otomatis dari sesi penyiraman (data IoT). Sesi aktif
+                        tidak dihitung sebagai selesai.
+                      </p>
+                    </div>
+                    <div className="w-full sm:w-auto">
+                      <label
+                        htmlFor="usage-month"
+                        className="block text-xs font-medium mb-1"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        Periode Bulan
+                      </label>
+                      <input
+                        id="usage-month"
+                        type="month"
+                        value={usageMonth}
+                        onChange={(e) => setUsageMonth(e.target.value)}
+                        className="w-full sm:w-44 min-h-[44px] rounded-lg border px-3 py-2 text-sm"
+                        style={{
+                          backgroundColor: "var(--card)",
+                          borderColor: "var(--border)",
+                          color: "var(--text)",
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <div
+                      className="rounded-lg border p-3"
+                      style={{ borderColor: "var(--border)", backgroundColor: "var(--bg-subtle)" }}
+                    >
+                      <p className="text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>
+                        Sesi Selesai
+                      </p>
+                      <p className="mt-1 text-lg font-bold tabular-nums" style={{ color: "var(--text)" }}>
+                        {usageTotals.sessionCount}
+                      </p>
+                    </div>
+                    <div
+                      className="rounded-lg border p-3"
+                      style={{ borderColor: "var(--border)", backgroundColor: "var(--bg-subtle)" }}
+                    >
+                      <p className="text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>
+                        Total Pemakaian
+                      </p>
+                      <p className="mt-1 text-lg font-bold tabular-nums" style={{ color: "var(--water)" }}>
+                        {usageTotals.totalActual.toFixed(2)} L
+                      </p>
+                    </div>
+                    <div
+                      className="rounded-lg border p-3"
+                      style={{ borderColor: "var(--border)", backgroundColor: "var(--bg-subtle)" }}
+                    >
+                      <p className="text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>
+                        Total Target
+                      </p>
+                      <p className="mt-1 text-lg font-bold tabular-nums" style={{ color: "var(--text)" }}>
+                        {usageTotals.totalTarget.toFixed(2)} L
+                      </p>
+                    </div>
+                    <div
+                      className="rounded-lg border p-3"
+                      style={{ borderColor: "var(--border)", backgroundColor: "var(--bg-subtle)" }}
+                    >
+                      <p className="text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>
+                        Selisih Total
+                      </p>
+                      <p className="mt-1 text-lg font-bold tabular-nums" style={{ color: "var(--text)" }}>
+                        {usageTotals.diffPercent}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs sm:text-sm">
+                      <thead>
+                        <tr
+                          className="border-b text-xs uppercase"
+                          style={{ borderColor: "var(--border)", color: "var(--text-muted)" }}
+                        >
+                          <th className="py-2.5 pr-3">Petak</th>
+                          <th className="py-2.5 pr-3">Pengelola</th>
+                          <th className="py-2.5 pr-3">Sesi Selesai</th>
+                          <th className="py-2.5 pr-3">Target (L)</th>
+                          <th className="py-2.5 pr-3">Aktual (L)</th>
+                          <th className="py-2.5 pr-3">Rata-rata/Sesi</th>
+                          <th className="py-2.5 pr-3">Selisih</th>
+                          <th className="py-2.5 pr-3">Terakhir Siram</th>
+                          <th className="py-2.5">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y" style={{ borderColor: "var(--border)" }}>
+                        {usageRows.map((row) => (
+                          <tr key={row.deviceId}>
+                            <td className="py-2.5 pr-3">
+                              <p className="font-semibold" style={{ color: "var(--text)" }}>
+                                {row.deviceName}
+                              </p>
+                              <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                                {row.deviceId}
+                              </p>
+                            </td>
+                            <td className="py-2.5 pr-3">{row.ownerName}</td>
+                            <td className="py-2.5 pr-3 tabular-nums">
+                              {row.sessionCount}
+                              {row.activeCount > 0 && (
+                                <span
+                                  className="ml-1.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                                  style={{ backgroundColor: "var(--water-soft)", color: "var(--water)" }}
+                                >
+                                  {row.activeCount} aktif
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 pr-3 tabular-nums">{row.totalTarget.toFixed(2)}</td>
+                            <td className="py-2.5 pr-3 tabular-nums font-semibold" style={{ color: "var(--water)" }}>
+                              {row.totalActual.toFixed(2)}
+                            </td>
+                            <td className="py-2.5 pr-3 tabular-nums">{row.avgActual.toFixed(2)}</td>
+                            <td className="py-2.5 pr-3 tabular-nums">{row.diffPercent}</td>
+                            <td className="py-2.5 pr-3 tabular-nums" style={{ color: "var(--text-muted)" }}>
+                              {formatTime(row.lastWatering)}
+                            </td>
+                            <td className="py-2.5">
+                              <span
+                                className="inline-block rounded-md border px-2 py-0.5 text-xs font-medium"
+                                style={{
+                                  backgroundColor: row.isOnline ? "var(--teal-soft)" : "var(--bg-subtle)",
+                                  borderColor: row.isOnline ? "var(--teal)" : "var(--border)",
+                                  color: row.isOnline ? "var(--teal)" : "var(--text-muted)",
+                                }}
+                              >
+                                {row.isOnline ? "ONLINE" : "OFFLINE"}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                        {usageRows.length === 0 && (
+                          <tr>
+                            <td colSpan={9} className="py-4 text-sm" style={{ color: "var(--text-muted)" }}>
+                              Belum ada data petak.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                      <tfoot>
+                        <tr
+                          className="border-t font-semibold"
+                          style={{ borderColor: "var(--border)", backgroundColor: "var(--bg-subtle)" }}
+                        >
+                          <td className="py-2.5 pr-3" colSpan={2}>
+                            Total ({usageMonth || "-"})
+                          </td>
+                          <td className="py-2.5 pr-3 tabular-nums">
+                            {usageTotals.sessionCount}
+                            {usageTotals.activeCount > 0 && (
+                              <span className="ml-1 text-[11px] font-normal" style={{ color: "var(--text-muted)" }}>
+                                (+{usageTotals.activeCount} aktif)
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 pr-3 tabular-nums">{usageTotals.totalTarget.toFixed(2)}</td>
+                          <td className="py-2.5 pr-3 tabular-nums" style={{ color: "var(--water)" }}>
+                            {usageTotals.totalActual.toFixed(2)}
+                          </td>
+                          <td className="py-2.5 pr-3 tabular-nums">{usageTotals.avgActual.toFixed(2)}</td>
+                          <td className="py-2.5 pr-3 tabular-nums">{usageTotals.diffPercent}</td>
+                          <td className="py-2.5 pr-3" />
+                          <td className="py-2.5" />
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </section>
+              )}
+
+              {/* TAB 5: KELOLA PETAK & PENGELOLA */}
               {activeTab === "manage" && (
                 <div className="space-y-5">
                   <section
