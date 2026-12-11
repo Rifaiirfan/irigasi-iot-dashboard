@@ -36,6 +36,16 @@ export function getWibDateString(date: Date = new Date()): string {
   return `${pick("year")}-${pick("month")}-${pick("day")}`;
 }
 
+/** Jam WIB dalam format `HH:MM` (24 jam). */
+export function formatWibTime(date: Date): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: WIB_TIME_ZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date);
+}
+
 /** Hari dalam seminggu menurut kalender WIB. */
 export function getWibWeekday(date: Date = new Date()): Weekday {
   const name = new Intl.DateTimeFormat("en-US", {

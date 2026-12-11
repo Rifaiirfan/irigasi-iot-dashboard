@@ -21,6 +21,7 @@ import {
 } from "./target";
 import {
   getWibDateString,
+  formatWibTime,
   isPastMissedTolerance,
   isScheduleDay,
   parseWibDateTime,
@@ -222,7 +223,7 @@ export async function reconcileDevice(
         wibDate: plan.plan_date,
         type: "offline_at_schedule",
         severity: "critical",
-        message: `Perangkat offline saat jadwal ${plan.plan_date} ${device.schedule_time.slice(0, 5)} WIB.`,
+        message: `Perangkat offline saat jadwal ${plan.plan_date} ${formatWibTime(new Date(plan.scheduled_at))} WIB.`,
         dedupeKey: `offline_sched:${device.id}:${plan.plan_date}`,
       });
     }
