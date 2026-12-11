@@ -73,7 +73,7 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json({ ok: true, plan: toPlanPayload(skipped) });
+    return NextResponse.json({ ok: true, plan: toPlanPayload(skipped, device) });
   } catch (error) {
     console.error("[plan/skip] error:", error);
     return NextResponse.json(

@@ -59,7 +59,7 @@ export async function GET(request: Request) {
         plan.version === knownPlanVersion
       )
     ) {
-      planPayload = toPlanPayload(plan);
+      planPayload = toPlanPayload(plan, device);
     }
   } catch (error) {
     console.error("[command] gagal menyiapkan plan:", error);

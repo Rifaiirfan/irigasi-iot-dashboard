@@ -241,6 +241,33 @@ export async function reconcileDevice(
     }
 
     if (!session) {
+      // Jika pada tanggal plan sudah ada penyiraman manual yang selesai,
+      // jangan hitung sesi terlewat: hari manual tidak menambah defisit.
+      const { data: manualSession, error: manualErr } = await admin
+        .from("sessions")
+        .select("id")
+        .eq("device_id", device.id)
+        .eq("wib_date", plan.plan_date)
+        .eq("status", "completed")
+        .eq("source", "manual")
+        .limit(1)
+        .maybeSingle();
+
+      assertNoError(manualErr, "Gagal memeriksa sesi manual");
+
+      if (manualSession) {
+        const { error: manualPlanErr } = await admin
+          .from("irrigation_plans")
+          .update({
+            status: "completed",
+            skip_reason: "MANUAL_HARI_ITU",
+          })
+          .eq("id", plan.id);
+
+        assertNoError(manualPlanErr, "Gagal menandai plan manual");
+        continue;
+      }
+
       const { error: upsertErr } = await admin.from("sessions").upsert(
         {
           id: plan.session_id,
@@ -550,7 +577,7 @@ export async function hasActiveSession(
  * Payload plan yang dikirim ke ESP32 lewat GET /api/command.
  * Sengaja ramping dan hanya memuat yang dibutuhkan firmware.
  */
-export function toPlanPayload(plan: IrrigationPlan) {
+export function toPlanPayload(plan: IrrigationPlan, device?: Device) {
   return {
     planId: plan.id,
     planDate: plan.plan_date,
@@ -563,6 +590,7 @@ export function toPlanPayload(plan: IrrigationPlan) {
     deficitLiter: plan.deficit_liter,
     compensationLiter: plan.compensation_liter,
     skipReason: plan.skip_reason,
+    missedToleranceMinutes: device?.missed_tolerance_minutes ?? 30,
   };
 }
 
