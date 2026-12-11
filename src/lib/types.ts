@@ -1,3 +1,5 @@
+export type ControlMode = "manual" | "auto";
+
 export interface Device {
   id: string;
   name: string;
@@ -8,6 +10,24 @@ export interface Device {
   last_target_liter: number;
   last_seen_at: string | null;
   created_at: string;
+
+  // Pengaturan otomatis (lihat 002_auto_schedule.sql)
+  control_mode: ControlMode;
+  schedule_enabled: boolean;
+  schedule_time: string;
+  schedule_days: number[];
+  stagger_minutes: number;
+  timezone: string;
+  base_target_liter: number;
+  dosage_liter_per_m2: number | null;
+  area_m2: number | null;
+  plants_count: number | null;
+  liter_per_plant: number | null;
+  daily_limit_liter: number | null;
+  compensation_enabled: boolean;
+  max_compensation_pct: number;
+  missed_tolerance_minutes: number;
+  deviation_alert_pct: number;
 }
 
 export interface IrrigationSession {
@@ -19,6 +39,14 @@ export interface IrrigationSession {
   actual_liter: number;
   stop_reason: string | null;
   status: "active" | "completed";
+
+  plan_id?: string | null;
+  wib_date?: string | null;
+  source?: "manual" | "auto" | "auto_offline";
+  base_liter?: number | null;
+  deficit_liter?: number | null;
+  compensation_liter?: number | null;
+  deviation_pct?: number | null;
 }
 
 export interface Reading {
@@ -41,4 +69,48 @@ export interface DeviceCommand {
   sent_at: string | null;
 }
 
+export type PlanStatus = "active" | "superseded" | "skipped" | "completed";
+
+export interface IrrigationPlan {
+  id: string;
+  device_id: string;
+  plan_date: string;
+  version: number;
+  status: PlanStatus;
+  session_id: string;
+  scheduled_at: string;
+  base_liter: number;
+  deficit_liter: number;
+  compensation_liter: number;
+  target_liter: number;
+  daily_limit_liter: number;
+  skip_reason: string | null;
+  generated_at: string;
+  superseded_at: string | null;
+}
+
+export type AlertType =
+  | "offline_at_schedule"
+  | "missed_session"
+  | "no_flow"
+  | "flow_while_closed"
+  | "over_target"
+  | "under_target";
+
+export interface Alert {
+  id: string;
+  device_id: string;
+  plan_id: string | null;
+  session_id: string | null;
+  wib_date: string | null;
+  type: AlertType;
+  severity: "info" | "warning" | "critical";
+  message: string;
+  dedupe_key: string;
+  acknowledged: boolean;
+  created_at: string;
+}
+
 export const DEVICE_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
+export const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
