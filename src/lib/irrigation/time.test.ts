@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   addMinutes,
+  addMinutesToTime,
   formatWibTime,
   getWibDateString,
   getWibWeekday,
@@ -9,6 +10,7 @@ import {
   isScheduleDay,
   minutesBetween,
   parseWibDateTime,
+  timeToMinutes,
 } from "./time.ts";
 
 describe("getWibDateString", () => {
@@ -86,5 +88,25 @@ describe("aritmetika waktu", () => {
       isPastMissedTolerance(scheduled, new Date("2026-12-11T22:31:00Z"), 30),
       true
     );
+  });
+});
+
+describe("jam jadwal (stagger)", () => {
+  it("mengubah jam menjadi menit sejak tengah malam", () => {
+    assert.equal(timeToMinutes("05:00"), 300);
+    assert.equal(timeToMinutes("05:15:00"), 315);
+    assert.equal(timeToMinutes("24:00"), null);
+  });
+
+  it("menggeser jam dan membungkus dalam 24 jam", () => {
+    assert.equal(addMinutesToTime("05:00", 15), "05:15");
+    assert.equal(addMinutesToTime("23:50", 20), "00:10");
+    assert.equal(addMinutesToTime("00:00", -15), "23:45");
+  });
+
+  it("menyusun jadwal petak berurutan", () => {
+    const anchor = "05:00";
+    const times = [0, 1, 2].map((i) => addMinutesToTime(anchor, i * 15));
+    assert.deepEqual(times, ["05:00", "05:15", "05:30"]);
   });
 });

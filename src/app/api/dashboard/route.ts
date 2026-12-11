@@ -48,7 +48,7 @@ export async function GET() {
     devices.map((device) => reconcileDevice(admin, device, now))
   );
 
-  const [plansRes, alertsRes] = await Promise.all([
+  const [plansRes, alertsRes, logsRes] = await Promise.all([
     admin
       .from("irrigation_plans")
       .select("*")
@@ -60,6 +60,12 @@ export async function GET() {
       .eq("acknowledged", false)
       .order("created_at", { ascending: false })
       .limit(50),
+    admin
+      .from("decision_logs")
+      .select("*")
+      .eq("wib_date", today)
+      .order("created_at", { ascending: false })
+      .limit(50),
   ]);
 
   return NextResponse.json({
@@ -68,6 +74,7 @@ export async function GET() {
     readings: (readingsRes.data ?? []).reverse(),
     plans: plansRes.data ?? [],
     alerts: alertsRes.data ?? [],
+    decisionLogs: logsRes.data ?? [],
     today,
   });
 }

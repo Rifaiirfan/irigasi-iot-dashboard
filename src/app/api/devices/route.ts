@@ -392,6 +392,7 @@ export async function PATCH(request: Request) {
     "scheduleEnabled",
     "scheduleTime",
     "scheduleDays",
+    "staggerMinutes",
     "baseTargetLiter",
     "dosageLiterPerM2",
     "areaM2",
@@ -400,6 +401,8 @@ export async function PATCH(request: Request) {
     "dailyLimitLiter",
     "compensationEnabled",
     "maxCompensationPct",
+    "missedToleranceMinutes",
+    "deviationAlertPct",
     "defaultTargetLiter",
   ].some((key) => has(body, key));
 

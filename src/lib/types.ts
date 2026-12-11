@@ -111,6 +111,63 @@ export interface Alert {
   created_at: string;
 }
 
+export interface DecisionLog {
+  id: number;
+  device_id: string;
+  plan_id: string | null;
+  session_id: string | null;
+  wib_date: string;
+  base_liter: number;
+  deficit_liter: number;
+  compensation_liter: number;
+  target_liter: number;
+  daily_limit_liter: number;
+  capped: boolean;
+  inputs: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface PlanPreview {
+  deviceId: string;
+  planDate: string;
+  timezone: string;
+  scheduledAt: string;
+  scheduledTime: string;
+  scheduledDay: boolean;
+  eligibility: {
+    eligible: boolean;
+    reason:
+      | "ELIGIBLE"
+      | "MODE_MANUAL"
+      | "JADWAL_NONAKTIF"
+      | "BUKAN_HARI_JADWAL"
+      | "PLAN_SUDAH_ADA";
+  };
+  existingPlan: {
+    id: string;
+    version: number;
+    status: PlanStatus;
+    targetLiter: number;
+    skipReason: string | null;
+  } | null;
+  previous: {
+    kind: "auto" | "manual" | "missed" | "skipped" | "none";
+    targetLiter?: number | null;
+    actualLiter?: number | null;
+  };
+  target: {
+    baseLiter: number;
+    deficitLiter: number;
+    compensationLiter: number;
+    targetLiter: number;
+    dailyLimitLiter: number;
+    capped: boolean;
+    floorApplied: boolean;
+    baseFactor: number;
+    rawTargetLiter: number;
+  };
+}
+
 export const DEVICE_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
 export const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

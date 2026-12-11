@@ -10,7 +10,6 @@ import {
   Droplets,
   History,
   LayoutGrid,
-  Loader2,
   LogOut,
   Moon,
   Pencil,
@@ -23,8 +22,17 @@ import {
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import type { Device, IrrigationSession, Reading } from "@/lib/types";
+import type {
+  Alert,
+  AlertType,
+  DecisionLog,
+  Device,
+  IrrigationPlan,
+  IrrigationSession,
+  Reading,
+} from "@/lib/types";
 import { calcDiffPercent, formatTime } from "@/lib/format";
+import { ALERT_LABEL } from "@/lib/irrigation/labels";
 import { isDeviceOnline } from "@/lib/device";
 import {
   MOTION_DURATION,
@@ -32,6 +40,8 @@ import {
 } from "@/lib/design-tokens";
 import { HistoryChart } from "./HistoryChart";
 import { OverviewTab } from "./OverviewTab";
+import { PlanLogPanel } from "./PlanLogPanel";
+import { SchedulePanel } from "./SchedulePanel";
 import { type CommandPhase } from "./ui/CommandStepper";
 import { DashboardSkeleton } from "./ui/DashboardSkeleton";
 import { Toast, type ToastMessage } from "./ui/Toast";
@@ -40,6 +50,10 @@ interface DashboardClientProps {
   initialDevices: Device[];
   initialSessions: IrrigationSession[];
   initialReadings: Reading[];
+  initialPlans: IrrigationPlan[];
+  initialAlerts: Alert[];
+  initialDecisionLogs: DecisionLog[];
+  initialToday: string;
   userEmail: string;
 }
 
@@ -50,6 +64,10 @@ export function DashboardClient({
   initialDevices,
   initialSessions,
   initialReadings,
+  initialPlans,
+  initialAlerts,
+  initialDecisionLogs,
+  initialToday,
   userEmail,
 }: DashboardClientProps) {
   const router = useRouter();
@@ -59,6 +77,11 @@ export function DashboardClient({
   const [sessions, setSessions] =
     useState<IrrigationSession[]>(initialSessions);
   const [readings, setReadings] = useState<Reading[]>(initialReadings);
+  const [plans, setPlans] = useState<IrrigationPlan[]>(initialPlans);
+  const [alerts, setAlerts] = useState<Alert[]>(initialAlerts);
+  const [decisionLogs, setDecisionLogs] =
+    useState<DecisionLog[]>(initialDecisionLogs);
+  const [today, setToday] = useState<string>(initialToday);
   const [hydrated, setHydrated] = useState(false);
 
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -79,8 +102,11 @@ export function DashboardClient({
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  // Mode kontrol per petak. Default manual; pilihan disimpan di browser.
-  const [controlMode, setControlMode] = useState<ControlMode>("manual");
+  // Mode kontrol mengikuti kolom control_mode di server; perubahan optimistis
+  // dilakukan dengan memperbarui state devices, bukan state terpisah.
+  const [scheduleSaving, setScheduleSaving] = useState(false);
+  const [staggering, setStaggering] = useState(false);
+  const [skippingPlan, setSkippingPlan] = useState(false);
 
   // Pelacakan status perintah untuk Stepper animasi
   const [trackedCmd, setTrackedCmd] = useState<{
@@ -113,17 +139,52 @@ export function DashboardClient({
     }
   }, [devices, selectedDeviceId]);
 
-  // Muat mode kontrol petak yang sedang dipilih.
-  useEffect(() => {
-    if (!selectedDeviceId) return;
-    const saved = window.localStorage.getItem(`hf_mode_${selectedDeviceId}`);
-    setControlMode(saved === "auto" ? "auto" : "manual");
-  }, [selectedDeviceId]);
+  async function changeControlMode(mode: ControlMode) {
+    const deviceId = selectedDeviceId;
+    const previous =
+      devices.find((d) => d.id === deviceId)?.control_mode ?? "manual";
 
-  function changeControlMode(mode: ControlMode) {
-    setControlMode(mode);
-    if (selectedDeviceId) {
-      window.localStorage.setItem(`hf_mode_${selectedDeviceId}`, mode);
+    setDevices((prev) =>
+      prev.map((device) =>
+        device.id === deviceId ? { ...device, control_mode: mode } : device
+      )
+    );
+
+    try {
+      const res = await fetch("/api/devices", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: deviceId, controlMode: mode }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setDevices((prev) =>
+          prev.map((device) =>
+            device.id === deviceId
+              ? { ...device, control_mode: previous }
+              : device
+          )
+        );
+        showToast("err", json.error || "Gagal mengubah mode kontrol.");
+        return;
+      }
+
+      showToast(
+        "ok",
+        mode === "auto"
+          ? "Mode otomatis aktif. Pastikan jadwal di panel Jadwal Otomatis sudah dinyalakan."
+          : "Mode manual aktif. Jadwal otomatis hari ini dibatalkan."
+      );
+      await refreshData(false);
+    } catch {
+      setDevices((prev) =>
+        prev.map((device) =>
+          device.id === deviceId
+            ? { ...device, control_mode: previous }
+            : device
+        )
+      );
+      showToast("err", "Koneksi gagal saat mengubah mode kontrol.");
     }
   }
 
@@ -171,6 +232,10 @@ export function DashboardClient({
         setDevices(data.devices ?? []);
         setSessions(data.sessions ?? []);
         setReadings(data.readings ?? []);
+        setPlans(data.plans ?? []);
+        setAlerts(data.alerts ?? []);
+        setDecisionLogs(data.decisionLogs ?? []);
+        if (typeof data.today === "string") setToday(data.today);
         setFetchError(null);
       } catch {
         setFetchError("Koneksi ke server terputus. Mencoba ulang...");
@@ -203,7 +268,29 @@ export function DashboardClient({
   }, [devices, trackedCmd]);
 
   const notifications = useMemo(() => {
-    const list: { id: string; title: string; detail: string }[] = [];
+    const list: {
+      id: string;
+      title: string;
+      detail: string;
+      alertId?: string;
+      severity?: Alert["severity"];
+    }[] = [];
+
+    // Alert dari server (belum dibaca).
+    for (const alert of alerts) {
+      const device = devices.find((d) => d.id === alert.device_id);
+      list.push({
+        id: `alert-${alert.id}`,
+        alertId: alert.id,
+        severity: alert.severity,
+        title: `${device?.name ?? alert.device_id}: ${
+          ALERT_LABEL[alert.type as AlertType] ?? alert.type
+        }`,
+        detail: alert.message,
+      });
+    }
+
+    // Status offline real-time (belum tentu sudah menjadi alert server).
     for (const d of devices) {
       if (!isDeviceOnline(d.last_seen_at)) {
         list.push({
@@ -215,6 +302,7 @@ export function DashboardClient({
         });
       }
     }
+
     for (const s of sessions.slice(0, 5)) {
       if (
         s.stop_reason === "TIDAK_ADA_ALIRAN" ||
@@ -228,7 +316,7 @@ export function DashboardClient({
       }
     }
     return list;
-  }, [devices, sessions]);
+  }, [devices, sessions, alerts]);
 
   const usageRows = useMemo(() => {
     const monthKey = (iso: string) => {
@@ -278,6 +366,146 @@ export function DashboardClient({
       diffPercent: calcDiffPercent(totalActual, totalTarget),
     };
   }, [usageRows]);
+
+  const selectedDevice = useMemo(
+    () =>
+      devices.find((device) => device.id === selectedDeviceId) ??
+      devices[0] ??
+      null,
+    [devices, selectedDeviceId]
+  );
+
+  const selectedPlan = useMemo(
+    () =>
+      selectedDevice
+        ? plans.find((plan) => plan.device_id === selectedDevice.id) ?? null
+        : null,
+    [plans, selectedDevice]
+  );
+
+  const controlMode: ControlMode = selectedDevice?.control_mode ?? "manual";
+
+  // Remount panel jadwal hanya saat nilai dari server berubah, bukan tiap poll.
+  const scheduleKey = selectedDevice
+    ? [
+        selectedDevice.id,
+        selectedDevice.control_mode,
+        selectedDevice.schedule_enabled ? "1" : "0",
+        selectedDevice.schedule_time,
+        selectedDevice.schedule_days.join(","),
+        selectedDevice.base_target_liter,
+        selectedDevice.daily_limit_liter ?? "",
+        selectedDevice.compensation_enabled ? "1" : "0",
+        selectedDevice.max_compensation_pct,
+        selectedDevice.missed_tolerance_minutes,
+        selectedDevice.stagger_minutes,
+        selectedDevice.dosage_liter_per_m2 ?? "",
+        selectedDevice.area_m2 ?? "",
+        selectedDevice.plants_count ?? "",
+        selectedDevice.liter_per_plant ?? "",
+      ].join("|")
+    : "";
+
+  async function handleSaveSchedule(
+    patch: Record<string, unknown>
+  ): Promise<boolean> {
+    if (!selectedDevice) return false;
+    setScheduleSaving(true);
+    try {
+      const res = await fetch("/api/devices", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: selectedDevice.id, ...patch }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        showToast("err", json.error || "Gagal menyimpan jadwal otomatis.");
+        return false;
+      }
+      showToast("ok", "Jadwal otomatis disimpan.");
+      await refreshData(false);
+      return true;
+    } catch {
+      showToast("err", "Koneksi gagal saat menyimpan jadwal.");
+      return false;
+    } finally {
+      setScheduleSaving(false);
+    }
+  }
+
+  async function handleStagger(minutes: number): Promise<boolean> {
+    setStaggering(true);
+    try {
+      const res = await fetch("/api/schedule/stagger", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ staggerMinutes: minutes }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        showToast("err", json.error || "Gagal meratakan jadwal.");
+        return false;
+      }
+      showToast(
+        "ok",
+        `Jadwal ${json.devices?.length ?? 0} petak diratakan mulai ${
+          json.anchorTime ?? "-"
+        } WIB (jarak ${json.staggerMinutes ?? minutes} menit).`
+      );
+      await refreshData(false);
+      return true;
+    } catch {
+      showToast("err", "Koneksi gagal saat meratakan jadwal.");
+      return false;
+    } finally {
+      setStaggering(false);
+    }
+  }
+
+  async function handleSkipPlan(): Promise<boolean> {
+    if (!selectedDevice) return false;
+    setSkippingPlan(true);
+    try {
+      const res = await fetch("/api/plan/skip", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deviceId: selectedDevice.id }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        showToast("err", json.error || "Gagal melewati sesi hari ini.");
+        return false;
+      }
+      showToast("ok", `Sesi otomatis ${selectedDevice.name} hari ini dilewati.`);
+      await refreshData(false);
+      return true;
+    } catch {
+      showToast("err", "Koneksi gagal saat melewati sesi.");
+      return false;
+    } finally {
+      setSkippingPlan(false);
+    }
+  }
+
+  async function acknowledgeAlert(id?: string) {
+    try {
+      const res = await fetch("/api/alerts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(id ? { id } : { all: true }),
+      });
+      if (!res.ok) {
+        const json = await res.json();
+        showToast("err", json.error || "Gagal menandai alert.");
+        return;
+      }
+      setAlerts((prev) =>
+        id ? prev.filter((alert) => alert.id !== id) : []
+      );
+    } catch {
+      showToast("err", "Koneksi gagal saat menandai alert.");
+    }
+  }
 
   async function sendCommand(
     deviceId: string,
@@ -563,17 +791,29 @@ export function DashboardClient({
                       borderColor: "var(--border)",
                     }}
                   >
-                    <div className="mb-2 flex items-center justify-between text-xs font-semibold">
+                    <div className="mb-2 flex items-center justify-between gap-2 text-xs font-semibold">
                       <span>Notifikasi ({notifications.length})</span>
-                      <button
-                        type="button"
-                        onClick={() => setNotifOpen(false)}
-                        aria-label="Tutup panel notifikasi"
-                        className="p-1"
-                        style={{ color: "var(--text-muted)" }}
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
+                      <div className="flex items-center gap-2">
+                        {alerts.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => acknowledgeAlert()}
+                            className="text-[11px] font-medium underline cursor-pointer"
+                            style={{ color: "var(--text-muted)" }}
+                          >
+                            Tandai semua
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setNotifOpen(false)}
+                          aria-label="Tutup panel notifikasi"
+                          className="p-1 cursor-pointer"
+                          style={{ color: "var(--text-muted)" }}
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
                     {notifications.length === 0 ? (
                       <p
@@ -605,6 +845,16 @@ export function DashboardClient({
                             >
                               {n.detail}
                             </p>
+                            {n.alertId && (
+                              <button
+                                type="button"
+                                onClick={() => acknowledgeAlert(n.alertId)}
+                                className="mt-1 text-[11px] font-medium underline cursor-pointer"
+                                style={{ color: "var(--text-muted)" }}
+                              >
+                                Tandai dibaca
+                              </button>
+                            )}
                           </li>
                         ))}
                       </ul>
@@ -753,11 +1003,29 @@ export function DashboardClient({
                   onStop={(id) => sendCommand(id, "stop")}
                   prefersReduced={!!prefersReduced}
                   initialAnimatedRef={initialAnimatedRef}
+                  schedulePanel={
+                    selectedDevice ? (
+                      <SchedulePanel
+                        key={scheduleKey}
+                        device={selectedDevice}
+                        plan={selectedPlan}
+                        today={today}
+                        saving={scheduleSaving}
+                        staggering={staggering}
+                        skipping={skippingPlan}
+                        onSave={handleSaveSchedule}
+                        onStagger={handleStagger}
+                        onSkip={handleSkipPlan}
+                        showToast={showToast}
+                      />
+                    ) : null
+                  }
                 />
               )}
 
               {/* TAB 2: PEMERATAAN AIR */}
               {activeTab === "equalization" && (
+                <div className="space-y-5">
                 <section
                   className="rounded-xl border p-4 sm:p-5 space-y-4"
                   style={{
@@ -852,6 +1120,14 @@ export function DashboardClient({
                     </div>
                   )}
                 </section>
+
+                <PlanLogPanel
+                  devices={devices}
+                  plans={plans}
+                  decisionLogs={decisionLogs}
+                  today={today}
+                />
+                </div>
               )}
 
               {/* TAB 3: RIWAYAT SESI */}

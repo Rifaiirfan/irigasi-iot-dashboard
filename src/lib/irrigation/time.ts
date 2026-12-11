@@ -88,6 +88,29 @@ export function addMinutes(date: Date, minutes: number): Date {
   return new Date(date.getTime() + minutes * 60_000);
 }
 
+/** Ubah jam `HH:MM` (atau `HH:MM:SS`) menjadi menit sejak tengah malam. */
+export function timeToMinutes(time: string): number | null {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)/.exec(time);
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+/**
+ * Geser jam `HH:MM` sebanyak `minutes`, dibungkus dalam 24 jam.
+ * Dipakai untuk menyusun jadwal berurutan antar petak (stagger).
+ */
+export function addMinutesToTime(time: string, minutes: number): string {
+  const base = timeToMinutes(time);
+  if (base === null) {
+    throw new Error(`Waktu tidak valid: ${time}`);
+  }
+
+  const total = (((base + Math.round(minutes)) % 1440) + 1440) % 1440;
+  const hour = Math.floor(total / 60);
+  const minute = total % 60;
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
 /** Selisih menit antara `later` dan `earlier` (bisa negatif). */
 export function minutesBetween(earlier: Date, later: Date): number {
   return (later.getTime() - earlier.getTime()) / 60_000;
