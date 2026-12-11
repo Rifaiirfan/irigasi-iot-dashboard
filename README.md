@@ -1,36 +1,136 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Dashboard HydroFlow
 
-## Getting Started
+Dashboard kontrol irigasi otomatis untuk sistem berbasis ESP32 + Next.js + Supabase.
 
-First, run the development server:
+## Fitur Utama
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- **Kontrol Manual/Auto per Petak**: Pilih mode otomatis untuk aktivasi jadwal otomatis.
+- **Penjadwalan Otomatis**: Atur jam mulai, hari aktif, target liter, batas harian, dan kompensasi defisit.
+- **Pratinjau Target**: Lihat perhitungan liter sebelum menyimpan jadwal.
+- **Ratakan Jadwal**: Sebar merata jam mulai semua petak otomatis dengan jarak menit tertentu.
+- **Lewati Sesi Hari Ini**: Batalkan sesi otomatis hari ini tanpa menambah defisit.
+- **Notifikasi & Log**: Alert server (offline, missed, no-flow, over/under target) + log keputusan target.
+
+## Penjelasan Sistem
+
+### Rumus Perhitungan Target
+
+```
+base       = dosis × luas (L/m² × m²)
+            atau liter/tanaman × jumlah tanaman
+            fallback ke base_target_liter
+
+defisit    = target - actual dari sesi otomatis terakhir
+            (missed/offline = target penuh, manual/skip = 0)
+
+kompensasi = clamp(defisit, -max% × base, +max% × base)
+
+target     = round1(base × faktor + kompensasi)
+             ≤ batas harian
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Konfigurasi Default
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- Jam mulai: **05:00 WIB** (Asia/Jakarta)
+- Semua hari aktif
+- Jarak antar petak: 15 menit (*stagger*)
+- Base target = `last_target_liter`
+- Batas harian = 2× base target
+- Toleransi terlewat: 30 menit
+- Maksimum kompensasi: 20%
+- Mode kontrol default: **manual**
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Cara Kerja Otomatis
 
-## Learn More
+1. ESP32 melakukan **poll** ke server.
+2. Server membangun **plan harian** jika belum ada.
+3. ESP32 menerima plan via `GET /api/command` dan mengeksekusi.
+4. Hasil sesi dikirim via `POST /api/ingest/session`.
+5. Jika tidak ada aktivitas dalam toleransi, server merekam `missed session` + alert.
 
-To learn more about Next.js, take a look at the following resources:
+### Status Plan
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `active`: Petak akan menyiram pada jam yang ditentukan.
+- `skipped`: Sesi dibatalkan (manual, off-target, atau lewati).
+- `completed`: Sesi selesai atau dicatat sebagai offline.
+- `superseded`: Plan diganti dengan versi baru.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Penggunaan Pengguna
 
-## Deploy on Vercel
+### Login
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Akses `https://irigasi-iot-dashboard.vercel.app/login` dengan email & kata sandi yang sudah didaftarkan.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Mengaktifkan Mode Otomatis
+
+1. Pilih petak di halaman utama.
+2. Di tab **Ringkasan**, klik ikon **Otomatis** pada kartu statistik.
+3. Atau buka tab **Pemerataan Air** → **Jadwal Otomatis**.
+4. Aktifkan **Jadwal Otomatis** (checkbox).
+5. Atur:
+   - Jam mulai (WIB)
+   - Hari aktif
+   - Target dasar (liter)
+   - Batas harian (opsional, default 2× target)
+   - Kompensasi defisit (aktif)
+   - Jarak antar petak (stagger)
+6. Klik **Pratinjau Target** untuk melihat perhitungan.
+7. Klik **Simpan Jadwal**.
+
+### Meratakan Jadwal (Stagger)
+
+Jika aktifkan otomatis pada ≥2 petak:
+
+1. Pastikan semua petak punya mode `auto` + `schedule_enabled`.
+2. Klik tombol **Ratakan** di panel Jadwal Otomatis.
+3. Konfirmasi: jam mulai semua petak akan diatur mulai dari jam paling awal, dengan jarak menit yang ditentukan.
+4. Plan hari ini akan di-*supersede* (dibangun ulang pada poll berikutnya).
+
+### Lewati Sesi Hari Ini
+
+Jika ada plan aktif untuk hari ini:
+
+1. Klik tombol **Lewati Sesi Hari Ini** di panel Jadwal Otomatis.
+2. Plan berubah menjadi `skipped` dengan alasan `DILEWATI_MANUAL`.
+3. Tidak menambah defisit atau alert.
+
+### Mengubah Mode Kembali ke Manual
+
+1. Klik ikon **Manual** pada kardus statistik atau di tab Ringkasan.
+2. Atau di panel **Jadwal Otomatis**, matikan **Jadwal Otomatis**.
+3. Plan hari ini akan dibatalkan.
+
+## Troubleshooting
+
+| Masalah | Penyebab | Solusi |
+|---------|----------|--------|
+| Device offline | `last_seen_at` lebih lama dari jam jadwal | Periksi koneksi Wi-Fi ESP32; pastikan NTP berfungsi. |
+| Missed session | Tidak ada aktivitas dalam toleransi | Periksi log sesi di halaman; aktifkan ulang setelah masuk. |
+| Alert no-flow | Valve terbuka tapi aliran 0 L/menit | Bersihkan sensor aliran atau ganti cartridge. |
+| Deviasi > 10% | Target tidak tercapai/lebih | Periksi valve PWM, pompa, atau perhitungan dosis. |
+
+## Pengembangan Lokal
+
+```bash
+npm install
+npm run dev
+```
+
+Buka http://localhost:3000.
+
+## API Endpoints
+
+| Endpoint | Metode | Fungsi |
+|----------|--------|--------|
+| `/api/devices` | PATCH | Perbarui setting petak (mode, jadwal, target) |
+| `/api/plan/preview` | GET | Pratinjau plan hari ini |
+| `/api/plan/skip` | POST | Lewati sesi hari ini |
+| `/api/schedule/stagger` | POST | Ratakan jam mulai semua petak otomatis |
+| `/api/alerts` | PATCH | Tandai alert sebagai dibaca |
+| `/api/dashboard` | GET | Data utama dashboard (devices, plans, alerts, logs) |
+
+## Catatan Penting
+
+- **Jangan aktifkan mode otomatis sampai firmware Stage 3 sudah di-flashexke!**
+- Perubahan jadwal saat sesi sedang berjalan baru berlaku **besok**.
+- Sesi manual tidak menambah defisit ke perhitungan otomatis.
