@@ -15,7 +15,6 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  Scale,
   Sprout,
   Sun,
   Trash2,
@@ -24,15 +23,11 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import type {
   Alert,
-  AlertType,
-  DecisionLog,
   Device,
-  IrrigationPlan,
   IrrigationSession,
   Reading,
 } from "@/lib/types";
 import { calcDiffPercent, formatTime } from "@/lib/format";
-import { ALERT_LABEL } from "@/lib/irrigation/labels";
 import { isDeviceOnline } from "@/lib/device";
 import {
   MOTION_DURATION,
@@ -40,8 +35,6 @@ import {
 } from "@/lib/design-tokens";
 import { HistoryChart } from "./HistoryChart";
 import { OverviewTab } from "./OverviewTab";
-import { PlanLogPanel } from "./PlanLogPanel";
-import { SchedulePanel } from "./SchedulePanel";
 import { type CommandPhase } from "./ui/CommandStepper";
 import { DashboardSkeleton } from "./ui/DashboardSkeleton";
 import { Toast, type ToastMessage } from "./ui/Toast";
@@ -50,24 +43,18 @@ interface DashboardClientProps {
   initialDevices: Device[];
   initialSessions: IrrigationSession[];
   initialReadings: Reading[];
-  initialPlans: IrrigationPlan[];
   initialAlerts: Alert[];
-  initialDecisionLogs: DecisionLog[];
-  initialToday: string;
   userEmail: string;
 }
 
-type NavTab = "overview" | "equalization" | "history" | "usage" | "manage";
+type NavTab = "overview" | "history" | "usage" | "manage";
 type ControlMode = "manual" | "auto";
 
 export function DashboardClient({
   initialDevices,
   initialSessions,
   initialReadings,
-  initialPlans,
   initialAlerts,
-  initialDecisionLogs,
-  initialToday,
   userEmail,
 }: DashboardClientProps) {
   const router = useRouter();
@@ -77,11 +64,7 @@ export function DashboardClient({
   const [sessions, setSessions] =
     useState<IrrigationSession[]>(initialSessions);
   const [readings, setReadings] = useState<Reading[]>(initialReadings);
-  const [plans, setPlans] = useState<IrrigationPlan[]>(initialPlans);
   const [alerts, setAlerts] = useState<Alert[]>(initialAlerts);
-  const [decisionLogs, setDecisionLogs] =
-    useState<DecisionLog[]>(initialDecisionLogs);
-  const [today, setToday] = useState<string>(initialToday);
   const [hydrated, setHydrated] = useState(false);
 
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -101,12 +84,6 @@ export function DashboardClient({
   const [refreshing, setRefreshing] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
-
-  // Mode kontrol mengikuti kolom control_mode di server; perubahan optimistis
-  // dilakukan dengan memperbarui state devices, bukan state terpisah.
-  const [scheduleSaving, setScheduleSaving] = useState(false);
-  const [staggering, setStaggering] = useState(false);
-  const [skippingPlan, setSkippingPlan] = useState(false);
 
   // Pelacakan status perintah untuk Stepper animasi
   const [trackedCmd, setTrackedCmd] = useState<{
@@ -169,12 +146,7 @@ export function DashboardClient({
         return;
       }
 
-      showToast(
-        "ok",
-        mode === "auto"
-          ? "Mode otomatis aktif. Pastikan jadwal di panel Jadwal Otomatis sudah dinyalakan."
-          : "Mode manual aktif. Jadwal otomatis hari ini dibatalkan."
-      );
+      showToast("ok", `Mode kontrol berubah ke ${mode === "auto" ? "Otomatis" : "Manual"}.`);
       await refreshData(false);
     } catch {
       setDevices((prev) =>
@@ -232,10 +204,7 @@ export function DashboardClient({
         setDevices(data.devices ?? []);
         setSessions(data.sessions ?? []);
         setReadings(data.readings ?? []);
-        setPlans(data.plans ?? []);
         setAlerts(data.alerts ?? []);
-        setDecisionLogs(data.decisionLogs ?? []);
-        if (typeof data.today === "string") setToday(data.today);
         setFetchError(null);
       } catch {
         setFetchError("Koneksi ke server terputus. Mencoba ulang...");
@@ -283,9 +252,7 @@ export function DashboardClient({
         id: `alert-${alert.id}`,
         alertId: alert.id,
         severity: alert.severity,
-        title: `${device?.name ?? alert.device_id}: ${
-          ALERT_LABEL[alert.type as AlertType] ?? alert.type
-        }`,
+        title: `${device?.name ?? alert.device_id}: ${alert.type}`,
         detail: alert.message,
       });
     }
@@ -375,117 +342,7 @@ export function DashboardClient({
     [devices, selectedDeviceId]
   );
 
-  const selectedPlan = useMemo(
-    () =>
-      selectedDevice
-        ? plans.find((plan) => plan.device_id === selectedDevice.id) ?? null
-        : null,
-    [plans, selectedDevice]
-  );
-
   const controlMode: ControlMode = selectedDevice?.control_mode ?? "manual";
-
-  // Remount panel jadwal hanya saat nilai dari server berubah, bukan tiap poll.
-  const scheduleKey = selectedDevice
-    ? [
-        selectedDevice.id,
-        selectedDevice.control_mode,
-        selectedDevice.schedule_enabled ? "1" : "0",
-        selectedDevice.schedule_time,
-        selectedDevice.schedule_days.join(","),
-        selectedDevice.base_target_liter,
-        selectedDevice.daily_limit_liter ?? "",
-        selectedDevice.compensation_enabled ? "1" : "0",
-        selectedDevice.max_compensation_pct,
-        selectedDevice.missed_tolerance_minutes,
-        selectedDevice.stagger_minutes,
-        selectedDevice.dosage_liter_per_m2 ?? "",
-        selectedDevice.area_m2 ?? "",
-        selectedDevice.plants_count ?? "",
-        selectedDevice.liter_per_plant ?? "",
-      ].join("|")
-    : "";
-
-  async function handleSaveSchedule(
-    patch: Record<string, unknown>
-  ): Promise<boolean> {
-    if (!selectedDevice) return false;
-    setScheduleSaving(true);
-    try {
-      const res = await fetch("/api/devices", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: selectedDevice.id, ...patch }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        showToast("err", json.error || "Gagal menyimpan jadwal otomatis.");
-        return false;
-      }
-      showToast("ok", "Jadwal otomatis disimpan.");
-      await refreshData(false);
-      return true;
-    } catch {
-      showToast("err", "Koneksi gagal saat menyimpan jadwal.");
-      return false;
-    } finally {
-      setScheduleSaving(false);
-    }
-  }
-
-  async function handleStagger(minutes: number): Promise<boolean> {
-    setStaggering(true);
-    try {
-      const res = await fetch("/api/schedule/stagger", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ staggerMinutes: minutes }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        showToast("err", json.error || "Gagal meratakan jadwal.");
-        return false;
-      }
-      showToast(
-        "ok",
-        `Jadwal ${json.devices?.length ?? 0} petak diratakan mulai ${
-          json.anchorTime ?? "-"
-        } WIB (jarak ${json.staggerMinutes ?? minutes} menit).`
-      );
-      await refreshData(false);
-      return true;
-    } catch {
-      showToast("err", "Koneksi gagal saat meratakan jadwal.");
-      return false;
-    } finally {
-      setStaggering(false);
-    }
-  }
-
-  async function handleSkipPlan(): Promise<boolean> {
-    if (!selectedDevice) return false;
-    setSkippingPlan(true);
-    try {
-      const res = await fetch("/api/plan/skip", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ deviceId: selectedDevice.id }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        showToast("err", json.error || "Gagal melewati sesi hari ini.");
-        return false;
-      }
-      showToast("ok", `Sesi otomatis ${selectedDevice.name} hari ini dilewati.`);
-      await refreshData(false);
-      return true;
-    } catch {
-      showToast("err", "Koneksi gagal saat melewati sesi.");
-      return false;
-    } finally {
-      setSkippingPlan(false);
-    }
-  }
 
   async function acknowledgeAlert(id?: string) {
     try {
@@ -679,7 +536,6 @@ export function DashboardClient({
     Icon: typeof LayoutGrid;
   }[] = [
     { id: "overview", label: "Ringkasan & Kontrol", shortLabel: "Ringkasan", Icon: LayoutGrid },
-    { id: "equalization", label: "Pemerataan Air", shortLabel: "Pemerataan", Icon: Scale },
     { id: "history", label: "Riwayat Sesi", shortLabel: "Riwayat", Icon: History },
     { id: "usage", label: "Pemakaian", shortLabel: "Pemakaian", Icon: ClipboardList },
     { id: "manage", label: "Petak & Pengelola", shortLabel: "Petak", Icon: Sprout },
@@ -1003,264 +859,18 @@ export function DashboardClient({
                   onStop={(id) => sendCommand(id, "stop")}
                   prefersReduced={!!prefersReduced}
                   initialAnimatedRef={initialAnimatedRef}
-                  schedulePanel={
-                    selectedDevice ? (
-                      <SchedulePanel
-                        key={scheduleKey}
-                        device={selectedDevice}
-                        plan={selectedPlan}
-                        today={today}
-                        saving={scheduleSaving}
-                        staggering={staggering}
-                        skipping={skippingPlan}
-                        onSave={handleSaveSchedule}
-                        onStagger={handleStagger}
-                        onSkip={handleSkipPlan}
-                        showToast={showToast}
-                      />
-                    ) : null
-                  }
                 />
               )}
 
-              {/* TAB 2: PEMERATAAN AIR */}
-              {activeTab === "equalization" && (
-                <div className="space-y-5">
-                <section
-                  className="rounded-xl border p-4 sm:p-5 space-y-4"
-                  style={{
-                    backgroundColor: "var(--card)",
-                    borderColor: "var(--border)",
-                  }}
-                >
-                  <div>
-                    <h2 className="font-display text-lg font-bold">
-                      Pemerataan Air Antar Petak
-                    </h2>
-                    <p
-                      className="text-xs mt-0.5"
-                      style={{ color: "var(--text-muted)" }}
-                    >
-                      Perbandingan liter aktual terhadap target untuk memastikan
-                      distribusi merata.
-                    </p>
-                  </div>
-
-                  {devices.length === 0 ? (
-                    <p
-                      className="text-sm py-4"
-                      style={{ color: "var(--text-muted)" }}
-                    >
-                      Belum ada data petak.
-                    </p>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-sm">
-                        <thead>
-                          <tr
-                            className="border-b text-xs uppercase"
-                            style={{
-                              borderColor: "var(--border)",
-                              color: "var(--text-muted)",
-                            }}
-                          >
-                            <th className="py-2.5 pr-3">Petak</th>
-                            <th className="py-2.5 pr-3">Pengelola</th>
-                            <th className="py-2.5 pr-3">Target (L)</th>
-                            <th className="py-2.5 pr-3">Aktual (L)</th>
-                            <th className="py-2.5">Selisih (%)</th>
-                          </tr>
-                        </thead>
-                        <tbody
-                          className="divide-y"
-                          style={{ borderColor: "var(--border)" }}
-                        >
-                          {devices.map((d) => {
-                            const over =
-                              d.last_target_liter > 0 &&
-                              d.last_session_liter > d.last_target_liter;
-                            return (
-                              <tr key={d.id}>
-                                <td className="py-3 pr-3 font-semibold">
-                                  {d.name}
-                                </td>
-                                <td
-                                  className="py-3 pr-3"
-                                  style={{ color: "var(--text-muted)" }}
-                                >
-                                  {d.owner_name || "-"}
-                                </td>
-                                <td className="py-3 pr-3 tabular-nums">
-                                  {d.last_target_liter.toFixed(2)}
-                                </td>
-                                <td
-                                  className="py-3 pr-3 font-semibold tabular-nums"
-                                  style={{ color: "var(--water)" }}
-                                >
-                                  {d.last_session_liter.toFixed(2)}
-                                </td>
-                                <td
-                                  className="py-3 font-semibold tabular-nums"
-                                  style={{
-                                    color: over
-                                      ? "var(--amber)"
-                                      : "var(--primary)",
-                                  }}
-                                >
-                                  {calcDiffPercent(
-                                    d.last_session_liter,
-                                    d.last_target_liter
-                                  )}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </section>
-
-                <PlanLogPanel
-                  devices={devices}
-                  plans={plans}
-                  decisionLogs={decisionLogs}
-                  today={today}
-                />
-                </div>
-              )}
-
-              {/* TAB 3: RIWAYAT SESI */}
+              {/* TAB 2: RIWAYAT SESI */}
               {activeTab === "history" && (
-                <div className="space-y-5">
-                <section
-                  className="rounded-xl border p-4 sm:p-5 space-y-4"
-                  style={{
-                    backgroundColor: "var(--card)",
-                    borderColor: "var(--border)",
-                  }}
-                >
-                  <h2 className="font-display text-lg font-bold">
-                    Riwayat Sesi Terakhir
-                  </h2>
-                  {sessions.length === 0 ? (
-                    <p
-                      className="text-sm py-4"
-                      style={{ color: "var(--text-muted)" }}
-                    >
-                      Belum ada riwayat sesi penyiraman.
-                    </p>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs sm:text-sm">
-                        <thead>
-                          <tr
-                            className="border-b text-xs uppercase"
-                            style={{
-                              borderColor: "var(--border)",
-                              color: "var(--text-muted)",
-                            }}
-                          >
-                            <th className="py-2.5 pr-3">Petak</th>
-                            <th className="py-2.5 pr-3">Mulai</th>
-                            <th className="py-2.5 pr-3">Target / Aktual</th>
-                            <th className="py-2.5 pr-3">Selisih</th>
-                            <th className="py-2.5">Alasan Berhenti</th>
-                          </tr>
-                        </thead>
-                        <tbody
-                          className="divide-y"
-                          style={{ borderColor: "var(--border)" }}
-                        >
-                          {sessions.map((s) => (
-                            <tr key={s.id}>
-                              <td className="py-2.5 pr-3 font-semibold">
-                                {s.device_id}
-                              </td>
-                              <td
-                                className="py-2.5 pr-3 tabular-nums"
-                                style={{ color: "var(--text-muted)" }}
-                              >
-                                {formatTime(s.started_at)}
-                              </td>
-                              <td className="py-2.5 pr-3 tabular-nums">
-                                {s.target_liter.toFixed(2)} L /{" "}
-                                <strong style={{ color: "var(--water)" }}>
-                                  {s.actual_liter.toFixed(2)} L
-                                </strong>
-                              </td>
-                              <td className="py-2.5 pr-3 tabular-nums">
-                                {calcDiffPercent(
-                                  s.actual_liter,
-                                  s.target_liter
-                                )}
-                              </td>
-                              <td className="py-2.5">
-                                <span
-                                  className="inline-block rounded-md border px-2 py-0.5 text-xs font-medium"
-                                  style={{
-                                    backgroundColor: "var(--bg-subtle)",
-                                    borderColor: "var(--border)",
-                                  }}
-                                >
-                                  {s.status === "active"
-                                    ? "BERJALAN"
-                                    : s.stop_reason ?? "SELESAI"}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </section>
-
-                <section
-                  className="rounded-xl border p-4 sm:p-5 space-y-3"
-                  style={{
-                    backgroundColor: "var(--card)",
-                    borderColor: "var(--border)",
-                  }}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="font-display text-base font-bold">
-                        Grafik Debit &amp; Volume
-                      </h3>
-                      <p
-                        className="text-xs"
-                        style={{ color: "var(--text-muted)" }}
-                      >
-                        Pergerakan debit dan volume sesi per petak.
-                      </p>
-                    </div>
-                    <select
-                      value={selectedDeviceId}
-                      onChange={(e) => setSelectedDeviceId(e.target.value)}
-                      className="min-h-[40px] rounded-lg border px-3 text-sm"
-                      style={{
-                        backgroundColor: "var(--card)",
-                        borderColor: "var(--border)",
-                        color: "var(--text)",
-                      }}
-                    >
-                      {devices.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name} ({d.id})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <HistoryChart
-                    readings={readings}
-                    selectedDeviceId={selectedDeviceId}
-                  />
-                </section>
-                </div>
+                <HistoryChart
+                  readings={readings}
+                  selectedDeviceId={selectedDeviceId}
+                />
               )}
 
-              {/* TAB 4: PEMAKAIAN */}
+              {/* TAB 3: USAGE */}
               {activeTab === "usage" && (
                 <section
                   className="rounded-xl border p-4 sm:p-5 space-y-4"

@@ -14,7 +14,6 @@ import { getDeviceStatus, isDeviceOnline } from "@/lib/device";
 import {
   calcDiffPercent,
   formatEta,
-  formatScheduleDays,
   formatTime,
 } from "@/lib/format";
 import { MOTION_DURATION, MOTION_EASE_OUT } from "@/lib/design-tokens";
@@ -36,7 +35,6 @@ interface OverviewTabProps {
   onStop: (deviceId: string) => void;
   prefersReduced: boolean;
   initialAnimatedRef: { current: boolean };
-  schedulePanel?: React.ReactNode;
 }
 
 const TARGET_PRESETS = [1, 2, 5, 10];
@@ -102,7 +100,6 @@ export function OverviewTab({
   onStop,
   prefersReduced,
   initialAnimatedRef,
-  schedulePanel,
 }: OverviewTabProps) {
   const selectedDevice =
     devices.find((d) => d.id === selectedDeviceId) ?? devices[0];
@@ -355,14 +352,11 @@ export function OverviewTab({
               }}
             >
               <p className="font-semibold" style={{ color: "var(--water)" }}>
-                Mode otomatis
+                Mode kontrol
               </p>
               <p className="mt-0.5" style={{ color: "var(--text-muted)" }}>
-                {selectedDevice.schedule_enabled
-                  ? `Jadwal ${selectedDevice.schedule_time.slice(0, 5)} WIB (${formatScheduleDays(
-                      selectedDevice.schedule_days
-                    )}). Atur detail di panel Jadwal Otomatis di bawah.`
-                  : "Jadwal belum diaktifkan. Nyalakan di panel Jadwal Otomatis di bawah; kontrol manual tetap bisa dipakai sebagai override."}
+                Mode otomatis aktif. Penjadwal otomatis belum tersedia — buka
+                valve tetap lewat tombol di bawah sebagai override manual.
               </p>
             </div>
           )}
@@ -619,8 +613,6 @@ export function OverviewTab({
           )}
         </motion.section>
       )}
-
-      {schedulePanel}
 
       {/* Pemerataan air */}
       {uniformityDevices.length > 0 && (

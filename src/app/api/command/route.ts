@@ -3,10 +3,6 @@ import { verifyDeviceApiKey } from "@/lib/auth/device-api-key";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { DEVICE_ID_REGEX, type Device } from "@/lib/types";
-import {
-  ensureDailyPlan,
-  toPlanPayload,
-} from "@/lib/irrigation/plan-service";
 
 const LAST_SEEN_WRITE_INTERVAL_MS = 20_000;
 
@@ -17,8 +13,6 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const deviceId = searchParams.get("deviceId") ?? "";
-  const knownPlanDate = searchParams.get("planDate");
-  const knownPlanVersion = Number(searchParams.get("planVersion"));
 
   if (!DEVICE_ID_REGEX.test(deviceId)) {
     return NextResponse.json({ error: "Invalid deviceId" }, { status: 400 });
@@ -44,30 +38,6 @@ export async function GET(request: Request) {
   }
 
   const device = deviceRaw as Device;
-
-  // Rekonsiliasi + bangun plan memakai last_seen_at SEBELUM poll ini,
-  // supaya alert "offline saat jadwal" akurat.
-  let planPayload = null;
-  try {
-    const plan = await ensureDailyPlan(admin, device, now);
-
-    if (
-      plan &&
-      !(
-        plan.plan_date === knownPlanDate &&
-        Number.isFinite(knownPlanVersion) &&
-        plan.version === knownPlanVersion
-      )
-    ) {
-      planPayload = toPlanPayload(plan, device);
-    }
-  } catch (error) {
-    console.error("[command] gagal menyiapkan plan:", error);
-    return NextResponse.json(
-      { error: "Failed to prepare daily plan" },
-      { status: 500 }
-    );
-  }
 
   // Update last_seen maksimal tiap 20 detik agar tidak menulis tiap poll.
   const lastSeenMs = device.last_seen_at
@@ -99,7 +69,6 @@ export async function GET(request: Request) {
   const response: Record<string, unknown> = {
     hasCommand: false,
     serverTime: now.toISOString(),
-    plan: planPayload,
   };
 
   if (!pendingCmd) {
@@ -126,6 +95,9 @@ export async function GET(request: Request) {
   response.commandId = pendingCmd.id;
   response.action = pendingCmd.action;
   response.targetLiter = pendingCmd.target_liter;
+  // Pakai ID perintah sebagai ID sesi agar ingest idempoten: retry
+  // session_start/session_end tidak membuat sesi ganda di server.
+  response.sessionId = pendingCmd.id;
 
   return NextResponse.json(response);
 }

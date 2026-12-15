@@ -4,16 +4,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   DEVICE_ID_REGEX,
   UUID_REGEX,
-  type Device,
-  type IrrigationPlan,
   type IrrigationSession,
 } from "@/lib/types";
+import { computeDeviationPct } from "@/lib/session-helpers";
 import { getWibDateString } from "@/lib/irrigation/time";
-import { computeDeviationPct } from "@/lib/irrigation/target";
-import {
-  finalizeCompletedSession,
-  raiseAlert,
-} from "@/lib/irrigation/plan-service";
 
 type IngestEvent = "telemetry" | "session_start" | "session_end";
 
@@ -95,7 +89,8 @@ export async function POST(request: Request) {
   const nowIso = now.toISOString();
   const incomingSessionId = rawSessionId || null;
 
-  // Pastikan row device ada tanpa menimpa nama petak yang sudah dikustomisasi.
+  // Update status perangkat tanpa menimpa nama petak / target yang sudah
+  // dikustomisasi pengguna.
   const updatePayload: Record<string, unknown> = {
     is_valve_open: valveOpen,
     last_flow_lpm: flowLpm,
@@ -107,7 +102,7 @@ export async function POST(request: Request) {
     .from("devices")
     .update(updatePayload)
     .eq("id", deviceId)
-    .select("*");
+    .select("id");
 
   if (updateDeviceErr) {
     return NextResponse.json(
@@ -116,22 +111,17 @@ export async function POST(request: Request) {
     );
   }
 
-  let device: Device;
   if (!updatedDevices || updatedDevices.length === 0) {
-    const { data: inserted, error: insertDeviceErr } = await admin
-      .from("devices")
-      .insert({
-        id: deviceId,
-        name: deviceId,
-        is_valve_open: valveOpen,
-        last_flow_lpm: flowLpm,
-        last_session_liter: sessionLiter,
-        last_target_liter: targetLiter ?? 2.0,
-        base_target_liter: targetLiter ?? 2.0,
-        last_seen_at: nowIso,
-      })
-      .select("*")
-      .single();
+    // Perangkat baru: daftarkan otomatis dengan nama default = deviceId.
+    const { error: insertDeviceErr } = await admin.from("devices").insert({
+      id: deviceId,
+      name: deviceId,
+      is_valve_open: valveOpen,
+      last_flow_lpm: flowLpm,
+      last_session_liter: sessionLiter,
+      last_target_liter: targetLiter ?? 2.0,
+      last_seen_at: nowIso,
+    });
 
     if (insertDeviceErr) {
       return NextResponse.json(
@@ -139,20 +129,19 @@ export async function POST(request: Request) {
         { status: 500 }
       );
     }
-    device = inserted as Device;
-  } else {
-    device = updatedDevices[0] as Device;
   }
 
   // Aliran terdeteksi padahal valve tertutup.
   if (!valveOpen && flowLpm > FLOW_WHILE_CLOSED_LPM) {
     const bucket = Math.floor(now.getTime() / FLOW_ALERT_BUCKET_MS);
-    await raiseAlert(admin, {
-      deviceId,
+    await admin.from("alerts").insert({
+      device_id: deviceId,
       type: "flow_while_closed",
       severity: "warning",
       message: `Aliran ${flowLpm.toFixed(2)} L/menit terdeteksi saat valve tertutup.`,
-      dedupeKey: `flow_closed:${deviceId}:${bucket}`,
+      dedupe_key: `flow_closed:${deviceId}:${bucket}`,
+      acknowledged: false,
+      created_at: nowIso,
     });
   }
 
@@ -160,272 +149,119 @@ export async function POST(request: Request) {
   let duplicateEnd = false;
 
   if (incomingSessionId) {
-    const { data: existingRaw, error: existingErr } = await admin
+    const { data: existingRaw } = await admin
       .from("sessions")
       .select("*")
       .eq("id", incomingSessionId)
       .maybeSingle();
 
-    if (existingErr) {
-      return NextResponse.json(
-        { error: "Database error reading session" },
-        { status: 500 }
-      );
-    }
-
-    const { data: planRaw } = await admin
-      .from("irrigation_plans")
-      .select("*")
-      .eq("session_id", incomingSessionId)
-      .maybeSingle();
-
-    const plan = (planRaw as IrrigationPlan | null) ?? null;
     const existing = (existingRaw as IrrigationSession | null) ?? null;
-    const sessionTarget =
-      targetLiter ?? existing?.target_liter ?? plan?.target_liter ?? 2.0;
-    const wibDate = plan?.plan_date ?? getWibDateString(now);
 
-    const isSyntheticMissed =
-      existing?.source === "auto_offline" &&
-      existing.stop_reason === "TIDAK_TERLAKSANA";
-
-    if (existing && isSyntheticMissed) {
-      // Sesi sempat ditandai terlewat, tetapi ternyata perangkat menjalankan
-      // plan secara offline lalu menyinkronkan hasilnya. Pulihkan sesi nyata.
-      const baseUpdate: Record<string, unknown> = {
-        source: "auto",
-        plan_id: existing.plan_id ?? plan?.id ?? null,
+    if (!existing) {
+      // Sesi belum ada di database (mis. session_start gagal terkirim karena
+      // jaringan putus lalu event berikutnya masuk lewat antrean NVS).
+      const finalTarget = targetLiter ?? 2.0;
+      const { error: createErr } = await admin.from("sessions").insert({
+        id: incomingSessionId,
+        device_id: deviceId,
+        started_at: nowIso,
+        ended_at: event === "session_end" ? nowIso : null,
+        target_liter: finalTarget,
         actual_liter: sessionLiter,
-        base_liter: plan?.base_liter ?? existing.base_liter ?? null,
-        deficit_liter: plan?.deficit_liter ?? existing.deficit_liter ?? null,
-        compensation_liter:
-          plan?.compensation_liter ?? existing.compensation_liter ?? null,
-      };
+        stop_reason:
+          event === "session_end" ? (sanitizedStopReason ?? "SELESAI") : null,
+        status: event === "session_end" ? "completed" : "active",
+        wib_date: getWibDateString(now),
+        source: "manual",
+        deviation_pct:
+          event === "session_end"
+            ? computeDeviationPct(sessionLiter, finalTarget)
+            : null,
+      });
 
-      if (event === "session_end") {
-        const { data: ended, error: endErr } = await admin
-          .from("sessions")
-          .update({
-            ...baseUpdate,
-            status: "completed",
-            ended_at: nowIso,
-            stop_reason: sanitizedStopReason ?? "SELESAI",
-            deviation_pct: computeDeviationPct(
-              sessionLiter,
-              existing.target_liter
-            ),
-          })
-          .eq("id", incomingSessionId)
-          .select("*")
-          .single();
-
-        if (endErr) {
-          return NextResponse.json(
-            { error: "Database error completing session" },
-            { status: 500 }
-          );
-        }
-
-        await finalizeCompletedSession(
-          admin,
-          ended as IrrigationSession,
-          device,
-          sanitizedStopReason ?? "SELESAI"
+      if (createErr) {
+        return NextResponse.json(
+          { error: "Database error creating session" },
+          { status: 500 }
         );
-
-        // Alert "missed" tadi keliru: sesi ternyata terlaksana.
-        await admin
-          .from("alerts")
-          .update({ acknowledged: true })
-          .eq("device_id", deviceId)
-          .eq("type", "missed_session")
-          .eq("wib_date", existing.wib_date ?? wibDate);
-      } else if (event === "session_start" || valveOpen) {
-        await admin
-          .from("sessions")
-          .update({
-            ...baseUpdate,
-            status: "active",
-            ended_at: null,
-            stop_reason: null,
-            deviation_pct: null,
-          })
-          .eq("id", incomingSessionId);
-      } else {
-        await admin
-          .from("sessions")
-          .update(baseUpdate)
-          .eq("id", incomingSessionId);
       }
-    } else if (existing) {
+    } else if (existing.status === "completed") {
+      // Retry session_end untuk sesi yang sudah selesai: idempoten.
       if (event === "session_end") {
-        if (existing.status === "completed") {
-          duplicateEnd = true;
-        } else {
-          const { data: ended, error: endErr } = await admin
-            .from("sessions")
-            .update({
-              status: "completed",
-              ended_at: nowIso,
-              actual_liter: sessionLiter,
-              stop_reason: sanitizedStopReason ?? "SELESAI",
-              deviation_pct: computeDeviationPct(
-                sessionLiter,
-                existing.target_liter
-              ),
-            })
-            .eq("id", incomingSessionId)
-            .eq("status", "active")
-            .select("*")
-            .single();
-
-          if (endErr) {
-            return NextResponse.json(
-              { error: "Database error completing session" },
-              { status: 500 }
-            );
-          }
-
-          await finalizeCompletedSession(
-            admin,
-            ended as IrrigationSession,
-            device,
-            sanitizedStopReason ?? "SELESAI"
-          );
-        }
-      } else if (existing.status === "active") {
-        await admin
-          .from("sessions")
-          .update({
-            actual_liter: Math.max(existing.actual_liter, sessionLiter),
-          })
-          .eq("id", incomingSessionId);
+        duplicateEnd = true;
       }
-    } else {
-      const shouldCreate =
-        event === "session_start" ||
-        event === "session_end" ||
-        valveOpen ||
-        sessionLiter > 0;
-
-      if (!shouldCreate) {
-        // Telemetri idle: jangan buat sesi, jangan kaitkan reading ke sesi.
-        sessionId = null;
-      } else {
-        const insertRow = {
-          id: incomingSessionId,
-          device_id: deviceId,
-          plan_id: plan?.id ?? null,
-          started_at: nowIso,
-          ended_at: event === "session_end" ? nowIso : null,
-          target_liter: sessionTarget,
+    } else if (event === "session_end") {
+      const finalTarget = targetLiter ?? existing.target_liter;
+      const { data: ended } = await admin
+        .from("sessions")
+        .update({
+          status: "completed",
+          ended_at: nowIso,
           actual_liter: sessionLiter,
-          stop_reason:
-            event === "session_end" ? (sanitizedStopReason ?? "SELESAI") : null,
-          status: event === "session_end" ? "completed" : "active",
-          wib_date: wibDate,
-          source: plan ? "auto" : "manual",
-          base_liter: plan?.base_liter ?? null,
-          deficit_liter: plan?.deficit_liter ?? null,
-          compensation_liter: plan?.compensation_liter ?? null,
-          deviation_pct:
-            event === "session_end"
-              ? computeDeviationPct(sessionLiter, sessionTarget)
-              : null,
-        };
+          target_liter: finalTarget,
+          stop_reason: sanitizedStopReason ?? "SELESAI",
+          deviation_pct: computeDeviationPct(sessionLiter, finalTarget),
+        })
+        .eq("id", incomingSessionId)
+        .eq("status", "active")
+        .select("id")
+        .single();
 
-        const { data: upserted, error: upsertErr } = await admin
-          .from("sessions")
-          .upsert(insertRow, { onConflict: "id", ignoreDuplicates: true })
-          .select("*")
-          .maybeSingle();
-
-        if (upsertErr) {
-          return NextResponse.json(
-            { error: "Database error creating session" },
-            { status: 500 }
-          );
-        }
-
-        if (event === "session_end") {
-          if (upserted) {
-            // Baru dibuat oleh request ini.
-            await finalizeCompletedSession(
-              admin,
-              upserted as IrrigationSession,
-              device,
-              sanitizedStopReason ?? "SELESAI"
-            );
-          } else {
-            const { data: reread } = await admin
-              .from("sessions")
-              .select("*")
-              .eq("id", incomingSessionId)
-              .maybeSingle();
-            const created = (reread as IrrigationSession | null) ?? null;
-
-            if (created?.status === "completed") {
-              duplicateEnd = true;
-            } else if (created) {
-              const { data: ended } = await admin
-                .from("sessions")
-                .update({
-                  status: "completed",
-                  ended_at: nowIso,
-                  actual_liter: sessionLiter,
-                  stop_reason: sanitizedStopReason ?? "SELESAI",
-                  deviation_pct: computeDeviationPct(
-                    sessionLiter,
-                    created.target_liter
-                  ),
-                })
-                .eq("id", incomingSessionId)
-                .eq("status", "active")
-                .select("*")
-                .single();
-
-              if (ended) {
-                await finalizeCompletedSession(
-                  admin,
-                  ended as IrrigationSession,
-                  device,
-                  sanitizedStopReason ?? "SELESAI"
-                );
-              }
-            }
-          }
-        }
+      if (ended) {
+        // Update device statistik sesi selesai
+        await admin
+          .from("devices")
+          .update({
+            last_session_liter: sessionLiter,
+          })
+          .eq("id", deviceId);
       }
+    } else if (existing.status === "active") {
+      const patch: Record<string, unknown> = {
+        actual_liter: Math.max(existing.actual_liter, sessionLiter),
+      };
+      if (targetLiter !== undefined) patch.target_liter = targetLiter;
+      await admin.from("sessions").update(patch).eq("id", incomingSessionId);
     }
   } else {
-    // ------------------------------------------------------------------
-    // Jalur lama (firmware belum mengirim sessionId).
-    // ------------------------------------------------------------------
-    const { data: activeSession } = await admin
+    // Jalur firmware tanpa sessionId (sesi manual dari dashboard / serial).
+    // Cari sesi aktif yang sudah ada supaya telemetri berkala tidak
+    // membuat baris sesi baru setiap 30 detik.
+    const { data: activeRaw } = await admin
       .from("sessions")
-      .select("id, target_liter, status")
+      .select("id, target_liter, actual_liter, status")
       .eq("device_id", deviceId)
       .eq("status", "active")
       .order("started_at", { ascending: false })
       .limit(1)
       .maybeSingle();
 
-    sessionId = activeSession?.id ?? null;
+    const activeSession = activeRaw as {
+      id: string;
+      target_liter: number;
+      actual_liter: number;
+      status: string;
+    } | null;
 
     if (event === "session_start") {
       if (activeSession) {
+        // Sesi lama belum ditutup (mis. perangkat reboot): tutup agar tidak
+        // menggantung selamanya.
         await admin
           .from("sessions")
           .update({
             status: "completed",
             ended_at: nowIso,
             stop_reason: "DIGANTI_SESI_BARU",
-            deviation_pct: 0,
+            deviation_pct: computeDeviationPct(
+              activeSession.target_liter,
+              activeSession.target_liter
+            ),
           })
           .eq("id", activeSession.id);
       }
 
-      const { data: newSession, error: newSessionErr } = await admin
+      const { data: created, error: createErr } = await admin
         .from("sessions")
         .insert({
           device_id: deviceId,
@@ -439,31 +275,28 @@ export async function POST(request: Request) {
         .select("id")
         .single();
 
-      if (newSessionErr) {
+      if (createErr) {
         return NextResponse.json(
           { error: "Database error creating session" },
           { status: 500 }
         );
       }
-      sessionId = newSession.id;
+      sessionId = (created as { id: string }).id;
     } else if (event === "session_end") {
       if (activeSession) {
-        const { data: ended, error: endErr } = await admin
+        const finalTarget = targetLiter ?? activeSession.target_liter;
+        const { error: endErr } = await admin
           .from("sessions")
           .update({
             status: "completed",
             ended_at: nowIso,
             actual_liter: sessionLiter,
-            target_liter: targetLiter ?? activeSession.target_liter,
+            target_liter: finalTarget,
             stop_reason: sanitizedStopReason ?? "SELESAI",
-            deviation_pct: computeDeviationPct(
-              sessionLiter,
-              targetLiter ?? activeSession.target_liter
-            ),
+            deviation_pct: computeDeviationPct(sessionLiter, finalTarget),
           })
           .eq("id", activeSession.id)
-          .select("*")
-          .single();
+          .eq("status", "active");
 
         if (endErr) {
           return NextResponse.json(
@@ -471,69 +304,87 @@ export async function POST(request: Request) {
             { status: 500 }
           );
         }
-
         sessionId = activeSession.id;
-        await finalizeCompletedSession(
-          admin,
-          ended as IrrigationSession,
-          device,
-          sanitizedStopReason ?? "SELESAI"
-        );
       } else {
-        const { data: completedSession, error: insertErr } = await admin
+        // Tidak ada sesi aktif (mis. session_start gagal terkirim).
+        const finalTarget = targetLiter ?? 2.0;
+        const { data: created, error: createErr } = await admin
           .from("sessions")
           .insert({
             device_id: deviceId,
             started_at: nowIso,
             ended_at: nowIso,
-            target_liter: targetLiter ?? 2.0,
+            target_liter: finalTarget,
             actual_liter: sessionLiter,
             stop_reason: sanitizedStopReason ?? "SELESAI",
             status: "completed",
             wib_date: getWibDateString(now),
             source: "manual",
-            deviation_pct: computeDeviationPct(
-              sessionLiter,
-              targetLiter ?? 2.0
-            ),
+            deviation_pct: computeDeviationPct(sessionLiter, finalTarget),
           })
-          .select("*")
+          .select("id")
           .single();
 
-        if (insertErr) {
+        if (createErr) {
           return NextResponse.json(
-            { error: "Database error completing session" },
+            { error: "Database error creating session" },
             { status: 500 }
           );
         }
+        sessionId = (created as { id: string }).id;
+      }
 
-        sessionId = completedSession?.id ?? null;
-        if (completedSession) {
-          await finalizeCompletedSession(
-            admin,
-            completedSession as IrrigationSession,
-            device,
-            sanitizedStopReason ?? "SELESAI"
-          );
-        }
-      }
-    } else if (activeSession) {
-      const sessionUpdate: Record<string, unknown> = {
-        actual_liter: sessionLiter,
-      };
-      if (targetLiter !== undefined) {
-        sessionUpdate.target_liter = targetLiter;
-      }
       await admin
+        .from("devices")
+        .update({ last_session_liter: sessionLiter })
+        .eq("id", deviceId);
+    } else if (activeSession) {
+      const patch: Record<string, unknown> = {
+        actual_liter: Math.max(activeSession.actual_liter ?? 0, sessionLiter),
+      };
+      if (targetLiter !== undefined) patch.target_liter = targetLiter;
+      await admin.from("sessions").update(patch).eq("id", activeSession.id);
+      sessionId = activeSession.id;
+    } else if (valveOpen) {
+      // Telemetri tanpa sesi aktif saat valve terbuka (mis. firmware lama):
+      // buat sesi berjalan. Saat valve tertutup, sessionLiter adalah sisa
+      // sesi sebelumnya sehingga tidak boleh membuat sesi baru.
+      const { data: created } = await admin
         .from("sessions")
-        .update(sessionUpdate)
-        .eq("id", activeSession.id);
+        .insert({
+          device_id: deviceId,
+          started_at: nowIso,
+          target_liter: targetLiter ?? 2.0,
+          actual_liter: sessionLiter,
+          status: "active",
+          wib_date: getWibDateString(now),
+          source: "manual",
+        })
+        .select("id")
+        .single();
+      sessionId = (created as { id: string } | null)?.id ?? null;
+    } else {
+      sessionId = null;
     }
   }
 
   // Retry session_end yang sudah selesai tidak perlu menambah reading baru.
   if (duplicateEnd) {
     return NextResponse.json({ ok: true, sessionId, duplicate: true });
+  }
+
+  // Valve berhenti karena tidak ada aliran (pengaman lokal firmware).
+  if (event === "session_end" && sanitizedStopReason === "TIDAK_ADA_ALIRAN") {
+    await admin.from("alerts").insert({
+      device_id: deviceId,
+      session_id: sessionId,
+      type: "no_flow",
+      severity: "warning",
+      message: `Sesi berhenti karena tidak ada aliran setelah ${sessionLiter.toFixed(2)} L.`,
+      dedupe_key: `no_flow:${sessionId ?? `${deviceId}:${now.getTime()}`}`,
+      acknowledged: false,
+      created_at: nowIso,
+    });
   }
 
   const { error: readingErr } = await admin.from("readings").insert({
