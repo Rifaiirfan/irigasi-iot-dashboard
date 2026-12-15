@@ -5,6 +5,7 @@ Dashboard kontrol irigasi otomatis untuk sistem berbasis ESP32 + Next.js + Supab
 ## Fitur Utama
 
 - **Kontrol Manual/Auto per Petak**: Pilih mode otomatis untuk aktivasi jadwal otomatis.
+- **Mode Eksekusi Paralel**: Buka semua solenoid secara bersamaan dengan jeda konfigurasi.
 - **Penjadwalan Otomatis**: Atur jam mulai, hari aktif, target liter, batas harian, dan kompensasi defisit.
 - **Pratinjau Target**: Lihat perhitungan liter sebelum menyimpan jadwal.
 - **Ratakan Jadwal**: Sebar merata jam mulai semua petak otomatis dengan jarak menit tertentu.
@@ -38,7 +39,29 @@ target     = round1(base × faktor + kompensasi)
 - Batas harian = 2× base target
 - Toleransi terlewat: 30 menit
 - Maksimum kompensasi: 20%
+- Mode eksekusi: **berurutan** (legacy)
 - Mode kontrol default: **manual**
+
+### Mode Eksekusi
+
+- **Berurutan**: Solenoid terbuka satu per satu sesuai jarak antar petak.
+- **Paralel**: Semua solenoid terbuka bersamaan dengan jeda konfigurasi.
+
+#### Pengaturan Mode Paralel
+
+Di panel **Jadwal Otomatis**, perubahan berikut berlaku:
+
+| Field | Default | Keterangan |
+|-------|---------|------------|
+| Mode Eksekusi | berurutan | pilih `paralel` untuk eksekusi bersamaan |
+| Jeda buka antar solenoid | 2 detik | jeda antara membuka solenoid berbeda |
+| Maks solenoid bersamaan | kosong | batas maksimum solenoid terbuka (opsional) |
+| Timeout per petak | 240 menit | batas waktu per-petak mencapai target |
+
+Catatan:
+- Tombol **Ratakan** tidak tersedia di mode paralel.
+- `Batas harian` tetap berlaku untuk total liter semua petak.
+- Setiap petak menghitung target secara independen dengan `base + kompensasi`.
 
 ### Cara Kerja Otomatis
 
@@ -73,9 +96,25 @@ Akses `https://irigasi-iot-dashboard.vercel.app/login` dengan email & kata sandi
    - Target dasar (liter)
    - Batas harian (opsional, default 2× target)
    - Kompensasi defisit (aktif)
-   - Jarak antar petak (stagger)
-6. Klik **Pratinjau Target** untuk melihat perhitungan.
-7. Klik **Simpan Jadwal**.
+   - Jarak antar petak (stagger) **[hanya untuk mode berurutan]**
+6. (Opsional) Pilih **Mode Eksekusi: Paralel** untuk membuka semua solenoid bersamaan.
+7. Atur **Jeda buka antar solenoid** (detik) dan **Timeout per petak** (menit) bila memakai mode paralel.
+8. Klik **Pratinjau Target** untuk melihat perhitungan.
+9. Klik **Simpan Jadwal**.
+
+### Mode Eksekusi Paralel
+
+Di mode **Paralel**:
+
+1. Semua solenoid terbuka bersamaan (dengan jeda konfigurasi).
+2. Setiap solenoid ditutup secara individu saat target tercapai.
+3. Timeout per-petak diatur terpisah (default 240 menit).
+4. `Batas harian` tetap berlaku untuk total liter semua petak.
+
+Perbedaan dengan mode **Berurutan**:
+
+- Tidak ada tombol **Ratakan** (stagger tidak relevan).
+- Semua solenoid membuka sekaligus, cocok untuk sistem dengan banyak petak kecil.
 
 ### Meratakan Jadwal (Stagger)
 
@@ -122,12 +161,21 @@ Buka http://localhost:3000.
 
 | Endpoint | Metode | Fungsi |
 |----------|--------|--------|
-| `/api/devices` | PATCH | Perbarui setting petak (mode, jadwal, target) |
+| `/api/devices` | PATCH | Perbarui setting petak (mode, jadwal, target, mode eksekusi) |
 | `/api/plan/preview` | GET | Pratinjau plan hari ini |
 | `/api/plan/skip` | POST | Lewati sesi hari ini |
 | `/api/schedule/stagger` | POST | Ratakan jam mulai semua petak otomatis |
 | `/api/alerts` | PATCH | Tandai alert sebagai dibaca |
 | `/api/dashboard` | GET | Data utama dashboard (devices, plans, alerts, logs) |
+
+### Patch Device - Parallel Mode Fields
+
+Field tambahan untuk mode paralel:
+
+- `executionMode`: `"berurutan"` \| `"paralel"` - Mode eksekusi solenoid
+- `staggeredOpenDelaySeconds`: number (0-300) - Jeda buka solenoid antar petak (detik)
+- `maxSolenoidOpen`: number \| null - Maksimum solenoid bersamaan (opsional)
+- `timeoutPerPlantMinutes`: number (1-1440) - Timeout per-petak (menit)
 
 ## Catatan Penting
 

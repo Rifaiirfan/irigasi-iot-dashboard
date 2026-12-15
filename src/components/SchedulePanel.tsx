@@ -16,6 +16,7 @@ import {
   PLAN_STATUS_LABEL,
   SKIP_REASON_LABEL,
 } from "@/lib/irrigation/labels";
+import { validateExecutionConfig } from "@/lib/irrigation/parallel";
 
 const DAY_OPTIONS = [
   { value: 1, label: "Sen" },
@@ -121,6 +122,20 @@ export function SchedulePanel({
     device.liter_per_plant != null ? String(device.liter_per_plant) : ""
   );
 
+  // Parallel mode fields
+  const [executionMode, setExecutionMode] = useState<"berurutan" | "paralel">(
+    device.execution_mode ?? "berurutan"
+  );
+  const [jedaBuka, setJedaBuka] = useState(
+    String(device.staggered_open_delay_seconds ?? 2)
+  );
+  const [maxSolenoid, setMaxSolenoid] = useState(
+    device.max_solenoid_open != null ? String(device.max_solenoid_open) : ""
+  );
+  const [timeoutPerPlant, setTimeoutPerPlant] = useState(
+    String(device.timeout_per_plant_minutes ?? 240)
+  );
+
   const [preview, setPreview] = useState<PlanPreview | null>(null);
   const [previewing, setPreviewing] = useState(false);
 
@@ -219,6 +234,23 @@ export function SchedulePanel({
       return;
     }
 
+    // Validate parallel mode fields (validasi terpusat)
+    const jedaBukaNum = Number(jedaBuka);
+    const maxSolenoidNum = maxSolenoid.trim() ? Number(maxSolenoid) : null;
+    const timeoutNum = Number(timeoutPerPlant);
+
+    const execValidation = validateExecutionConfig({
+      executionMode,
+      staggeredOpenDelaySeconds: jedaBukaNum,
+      maxSolenoidOpen: maxSolenoidNum,
+      timeoutPerPlantMinutes: timeoutNum,
+    });
+
+    if (!execValidation.ok) {
+      showToast("err", execValidation.error ?? "Konfigurasi mode tidak valid.");
+      return;
+    }
+
     const ok = await onSave({
       scheduleEnabled: enabled,
       scheduleTime: time,
@@ -229,6 +261,10 @@ export function SchedulePanel({
       compensationEnabled: compensation,
       maxCompensationPct: maxComp,
       missedToleranceMinutes: toleranceValue,
+      executionMode: executionMode,
+      staggeredOpenDelaySeconds: jedaBukaNum,
+      maxSolenoidOpen: maxSolenoidNum,
+      timeoutPerPlantMinutes: timeoutNum,
     });
 
     if (ok) void handlePreview();
@@ -509,7 +545,65 @@ export function SchedulePanel({
           </div>
         </details>
 
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-start gap-4">
+          <div className="flex items-center gap-2">
+            <FieldLabel>Mode Eksekusi</FieldLabel>
+            <select
+              value={executionMode}
+              onChange={(e) => setExecutionMode(e.target.value as "berurutan" | "paralel")}
+              className="rounded-lg border px-3 py-1 text-sm focus:outline-none"
+              style={inputStyle}
+            >
+              <option value="berurutan">Berurutan</option>
+              <option value="paralel">Paralel</option>
+            </select>
+          </div>
+          {executionMode === "paralel" && (
+            <div className="flex items-center gap-2">
+              <FieldLabel>Jeda buka antar solenoid (detik)</FieldLabel>
+              <input
+                type="number"
+                step="1"
+                min="0"
+                max="300"
+                value={jedaBuka}
+                onChange={(e) => setJedaBuka(e.target.value)}
+                className="w-16 min-h-[36px] rounded-lg border px-2 text-sm tabular-nums"
+                style={inputStyle}
+              />
+            </div>
+          )}
+          {executionMode === "paralel" && (
+            <div className="flex items-center gap-2">
+              <FieldLabel>Maks solenoid bersamaan (opsional)</FieldLabel>
+              <input
+                type="number"
+                step="1"
+                min="1"
+                max="1000"
+                placeholder="-"
+                value={maxSolenoid}
+                onChange={(e) => setMaxSolenoid(e.target.value)}
+                className="w-20 min-h-[36px] rounded-lg border px-2 text-sm tabular-nums"
+                style={inputStyle}
+              />
+            </div>
+          )}
+          {executionMode === "paralel" && (
+            <div className="flex items-center gap-2">
+              <FieldLabel>Timeout per petak (menit)</FieldLabel>
+              <input
+                type="number"
+                step="1"
+                min="1"
+                max="1440"
+                value={timeoutPerPlant}
+                onChange={(e) => setTimeoutPerPlant(e.target.value)}
+                className="w-16 min-h-[36px] rounded-lg border px-2 text-sm tabular-nums"
+                style={inputStyle}
+              />
+            </div>
+          )}
           <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
             <input
               type="checkbox"
@@ -566,6 +660,26 @@ export function SchedulePanel({
             )}
             Simpan Jadwal
           </button>
+          {executionMode === "berurutan" && (
+            <button
+              type="button"
+              onClick={handleStaggerClick}
+              disabled={staggering}
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-4 text-sm font-medium disabled:opacity-60 cursor-pointer"
+              style={{
+                borderColor: "var(--water)",
+                backgroundColor: "var(--water-soft)",
+                color: "var(--water)",
+              }}
+            >
+              {staggering ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              Ratakan
+            </button>
+          )}
           <button
             type="button"
             onClick={handlePreview}
@@ -666,6 +780,16 @@ export function SchedulePanel({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <span style={{ color: "var(--text-muted)" }}>
+            Mode:{" "}
+            {preview?.executionMode === "paralel"
+              ? `Paralel (jeda ${preview.staggeredOpenDelaySeconds ?? 2} dtk${
+                  preview.maxSolenoidOpen != null
+                    ? `, maks ${preview.maxSolenoidOpen} solenoid`
+                    : ""
+                }, timeout ${preview.timeoutPerPlantMinutes ?? 240} mnt)`
+              : "Berurutan"}
+          </span>
           <span style={{ color: "var(--text-muted)" }}>
             Status:{" "}
             {preview

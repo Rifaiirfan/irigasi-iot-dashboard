@@ -19,6 +19,7 @@ import {
   evaluatePlanEligibility,
   type PreviousSessionInfo,
 } from "./target";
+import { resolveExecutionConfig } from "./parallel";
 import {
   getWibDateString,
   formatWibTime,
@@ -399,6 +400,8 @@ export async function ensureDailyPlan(
   // - perangkat online (auto baru diaktifkan) -> plan skipped tanpa penalti.
   const missWithoutRunning = tooLate && offlineAtSchedule;
 
+  const exec = resolveExecutionConfig(device);
+
   const { data, error } = await admin
     .from("irrigation_plans")
     .insert({
@@ -417,6 +420,10 @@ export async function ensureDailyPlan(
           ? "TERLEWAT_OFFLINE"
           : "DIAKTIFKAN_SETELAH_JADWAL"
         : null,
+      execution_mode: exec.executionMode,
+      staggered_open_delay_seconds: exec.staggeredOpenDelaySeconds,
+      max_solenoid_open: exec.maxSolenoidOpen,
+      timeout_per_plant_minutes: exec.timeoutPerPlantMinutes,
     })
     .select("*")
     .single();
@@ -579,6 +586,8 @@ export async function hasActiveSession(
  * Sengaja ramping dan hanya memuat yang dibutuhkan firmware.
  */
 export function toPlanPayload(plan: IrrigationPlan, device?: Device) {
+  const exec = device ? resolveExecutionConfig(device) : null;
+
   return {
     planId: plan.id,
     planDate: plan.plan_date,
@@ -592,6 +601,10 @@ export function toPlanPayload(plan: IrrigationPlan, device?: Device) {
     compensationLiter: plan.compensation_liter,
     skipReason: plan.skip_reason,
     missedToleranceMinutes: device?.missed_tolerance_minutes ?? 30,
+    executionMode: exec?.executionMode ?? "berurutan",
+    staggeredOpenDelaySeconds: exec?.staggeredOpenDelaySeconds ?? 2,
+    maxSolenoidOpen: exec?.maxSolenoidOpen ?? null,
+    timeoutPerPlantMinutes: exec?.timeoutPerPlantMinutes ?? 240,
   };
 }
 

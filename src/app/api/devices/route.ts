@@ -7,6 +7,7 @@ import {
   hasActiveSession,
   supersedeTodayPlan,
 } from "@/lib/irrigation/plan-service";
+import { validateExecutionConfig } from "@/lib/irrigation/parallel";
 
 interface DeviceBody {
   id?: string;
@@ -29,6 +30,12 @@ interface DeviceBody {
   maxCompensationPct?: number;
   missedToleranceMinutes?: number;
   deviationAlertPct?: number;
+
+  // Parallel mode fields
+  executionMode?: "berurutan" | "paralel";
+  staggeredOpenDelaySeconds?: number;
+  maxSolenoidOpen?: number | null;
+  timeoutPerPlantMinutes?: number;
 }
 
 const SCHEDULE_TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
@@ -113,6 +120,8 @@ export async function POST(request: Request) {
       owner_name: ownerName || null,
       last_target_liter: defaultTarget,
       base_target_liter: defaultTarget,
+      // Device baru default mode paralel (device lama tetap 'berurutan' dari default DB)
+      execution_mode: "paralel",
     })
     .select("*")
     .single();
@@ -355,6 +364,47 @@ export async function PATCH(request: Request) {
       );
     }
     updateData.deviation_alert_pct = body.deviationAlertPct;
+  }
+
+  // Parallel mode fields (validasi terpusat di lib/irrigation/parallel.ts)
+  const execValidation = validateExecutionConfig({
+    executionMode: has(body, "executionMode") ? body.executionMode : undefined,
+    staggeredOpenDelaySeconds: has(body, "staggeredOpenDelaySeconds")
+      ? body.staggeredOpenDelaySeconds
+      : undefined,
+    maxSolenoidOpen: has(body, "maxSolenoidOpen")
+      ? body.maxSolenoidOpen
+      : undefined,
+    timeoutPerPlantMinutes: has(body, "timeoutPerPlantMinutes")
+      ? body.timeoutPerPlantMinutes
+      : undefined,
+  });
+
+  if (!execValidation.ok) {
+    return NextResponse.json(
+      { error: execValidation.error },
+      { status: 400 }
+    );
+  }
+
+  if (has(body, "executionMode")) {
+    updateData.execution_mode = body.executionMode;
+  }
+  if (has(body, "staggeredOpenDelaySeconds")) {
+    updateData.staggered_open_delay_seconds = Math.round(
+      body.staggeredOpenDelaySeconds as number
+    );
+  }
+  if (has(body, "maxSolenoidOpen")) {
+    updateData.max_solenoid_open =
+      body.maxSolenoidOpen === null
+        ? null
+        : Math.round(body.maxSolenoidOpen as number);
+  }
+  if (has(body, "timeoutPerPlantMinutes")) {
+    updateData.timeout_per_plant_minutes = Math.round(
+      body.timeoutPerPlantMinutes as number
+    );
   }
 
   const admin = createAdminClient();

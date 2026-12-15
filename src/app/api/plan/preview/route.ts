@@ -12,6 +12,7 @@ import {
   isScheduleDay,
   parseWibDateTime,
 } from "@/lib/irrigation/time";
+import { resolveExecutionConfig } from "@/lib/irrigation/parallel";
 
 const DAILY_LIMIT_FACTOR = 2;
 
@@ -95,6 +96,8 @@ export async function GET(request: Request) {
       hasActivePlan: Boolean(activePlan),
     });
 
+    const execConfig = resolveExecutionConfig(device);
+
     return NextResponse.json({
       deviceId,
       planDate,
@@ -126,6 +129,10 @@ export async function GET(request: Request) {
             rawTargetLiter: computed.rawTargetLiter,
           }
         : computed,
+      executionMode: execConfig.executionMode,
+      staggeredOpenDelaySeconds: execConfig.staggeredOpenDelaySeconds,
+      maxSolenoidOpen: execConfig.maxSolenoidOpen,
+      timeoutPerPlantMinutes: execConfig.timeoutPerPlantMinutes,
     });
   } catch (error) {
     console.error("[plan/preview] error:", error);

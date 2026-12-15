@@ -1,5 +1,7 @@
 export type ControlMode = "manual" | "auto";
 
+export type ExecutionMode = "berurutan" | "paralel";
+
 export interface Device {
   id: string;
   name: string;
@@ -28,6 +30,12 @@ export interface Device {
   max_compensation_pct: number;
   missed_tolerance_minutes: number;
   deviation_alert_pct: number;
+
+  // Mode paralel (default: berurutan untuk kompatibilitas data lama)
+  execution_mode: ExecutionMode;
+  staggered_open_delay_seconds: number; // jeda buka antar solenoid (detik), default 2
+  max_solenoid_open: number | null; // batas maks solenoid bersamaan, null = tak terbatas
+  timeout_per_plant_minutes: number; // timeout per-petak (menit), default 2 × estimated durasi
 }
 
 export interface IrrigationSession {
@@ -127,6 +135,22 @@ export interface DecisionLog {
   created_at: string;
 }
 
+// Status tiap petak dalam sesi
+export type PlantSessionStatus = "target_achieved" | "timeout" | "macet" | "manual_done" | "pending";
+
+export interface PlantSessionLog {
+  id: number;
+  session_id: string;
+  plant_id: string; // misal "petak-1", atau "plant-0" jika tak eksplisit
+  started_at: string;
+  closed_at: string | null;
+  target_liter: number;
+  actual_liter: number;
+  status: PlantSessionStatus;
+  stop_reason: string | null;
+  created_at: string;
+}
+
 export interface PlanPreview {
   deviceId: string;
   planDate: string;
@@ -166,6 +190,10 @@ export interface PlanPreview {
     baseFactor: number;
     rawTargetLiter: number;
   };
+  executionMode?: ExecutionMode;
+  staggeredOpenDelaySeconds?: number;
+  maxSolenoidOpen?: number | null;
+  timeoutPerPlantMinutes?: number;
 }
 
 export const DEVICE_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
