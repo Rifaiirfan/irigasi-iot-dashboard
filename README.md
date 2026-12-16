@@ -117,10 +117,13 @@ pio device monitor   # lihat log serial 115200
 
 Sebelum flash, sesuaikan `firmware/include/config.h`:
 
-- `WIFI_SSID` / `WIFI_PASSWORD` (atau gunakan WiFiManager saat pertama boot)
 - `API_BASE_URL` → alamat dashboard (misal `https://irigasi-iot-dashboard.vercel.app`)
 - `DEVICE_ID` → harus sama dengan ID Petak di dashboard (misal `petak-2`)
 - `API_KEY` → harus sama dengan `DEVICE_API_KEY` di server
+- `PULSES_PER_LITER` → kalibrasi flow sensor (default 450 pulsa/liter)
+
+Wi-Fi tidak di-hardcode: saat pertama boot, ESP32 membuka portal captive
+`Irigasi-ESP32-Setup` (password `12345678`) untuk memilih SSID & sandi.
 
 ### Skrip
 
