@@ -276,6 +276,17 @@ export function DeviceCard({
           >
             Perangkat offline
           </button>
+        ) : device.pending_command ? (
+          // Jika ada perintah pending, tampilkan tombol yang tidak bisa diklik
+          // Status akan ditunjukkan di badge "Menunggu..."
+          <button
+            type="button"
+            disabled
+            className="flex-1 min-h-[44px] px-3 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+            style={{ backgroundColor: "#9ca3af", color: "#FFFFFF" }}
+          >
+            <span className="text-xs">Menunggu perintah...</span>
+          </button>
         ) : isIrrigating ? (
           <motion.button
             type="button"
