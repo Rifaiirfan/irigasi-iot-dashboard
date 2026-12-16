@@ -18,9 +18,18 @@ volatile uint32_t sessionPulseCount = 0;
 volatile uint32_t intervalPulseCount = 0;
 volatile uint32_t rawPulseCount = 0;   // Diagnostik: hitung pulsa walau valve tertutup
 volatile unsigned long lastPulseTimeMs = 0;
+volatile unsigned long lastPulseUs = 0;
+// Filter anti-noise YF-S201: 2000 us (~500 Hz / ~66 L/mnt maks), tolak spike EMI relay/pompa
+constexpr unsigned long MIN_PULSE_INTERVAL_US = 2000UL;
 
 void IRAM_ATTR onFlowPulse() {
+  const unsigned long nowUs = micros();
   portENTER_CRITICAL_ISR(&pulseMux);
+  if (nowUs - lastPulseUs < MIN_PULSE_INTERVAL_US) {
+    portEXIT_CRITICAL_ISR(&pulseMux);
+    return;
+  }
+  lastPulseUs = nowUs;
   rawPulseCount++;
   if (valveOpen) {
     sessionPulseCount++;
