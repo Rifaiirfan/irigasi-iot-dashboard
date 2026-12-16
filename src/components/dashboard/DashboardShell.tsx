@@ -120,7 +120,7 @@ function ShellContent({ children }: { children: React.ReactNode }) {
       className="sticky top-0 z-30 border-b"
       style={{ backgroundColor: "var(--card)", borderColor: "var(--border)" }}
     >
-        <div className="flex items-center justify-between px-4 py-2.5">
+      <div className="flex items-center justify-between px-4 py-2.5">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
