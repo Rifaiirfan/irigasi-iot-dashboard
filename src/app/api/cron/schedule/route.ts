@@ -29,12 +29,14 @@ export async function GET() {
   }
 
   const now = new Date();
-  // WIB = UTC+7, convert UTC to WIB
-  const wibNow = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  // WIB = UTC+7, calculate WIB time from UTC
+  const wibDate = new Date(now.getTime() + 7 * 60 * 60 * 1000);
   
-  const currentHours = wibNow.getHours();
-  const currentMinutes = wibNow.getMinutes();
-  const currentWeekday = wibNow.getDay() === 0 ? 7 : wibNow.getDay(); // Sunday=7, Mon=1, ...Sat=6
+  const currentHours = wibDate.getUTCHours();
+  const currentMinutes = wibDate.getUTCMinutes();
+  // Day: Sunday=0, Monday=1, ...Saturday=6 -> convert to 1-7
+  const utcWeekday = wibDate.getUTCDay();
+  const currentWeekday = utcWeekday === 0 ? 7 : utcWeekday;
   
   console.log(`[${new Date().toISOString()}] Checking schedules for WIB ${currentHours}:${String(currentMinutes).padStart(2, '0')}`);
   console.log(`Devices found: ${devices?.length ?? 0}`, devices);
