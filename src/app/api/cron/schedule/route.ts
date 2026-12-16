@@ -39,7 +39,7 @@ export async function GET() {
   console.log(`[${new Date().toISOString()}] Checking schedules for WIB ${currentHours}:${String(currentMinutes).padStart(2, '0')}`);
   console.log(`Current WIB time: ${currentHours}:${String(currentMinutes).padStart(2, '0')}:${String(wibNow.getSeconds()).padStart(2, '0')}`);
   console.log(`Weekday: ${currentWeekday}`);
-  console.log(`Devices found: ${devices?.length ?? 0}`);
+  console.log(`Devices found: ${devices?.length ?? 0}`, devices);
   
   const triggered: string[] = [];
   
@@ -47,12 +47,14 @@ export async function GET() {
     const slotMinutes = currentHours * 60 + currentMinutes;
     const deviceMinutes = parseInt(device.schedule_time.split(":")[0]) * 60 + parseInt(device.schedule_time.split(":")[1]);
     
-    console.log(`Device ${device.id}: schedule_time=${device.schedule_time}, deviceMinutes=${deviceMinutes}, slotMinutes=${slotMinutes}, diff=${Math.abs(deviceMinutes - slotMinutes)}`);
+    console.log(`Checking device ${device.id}:`);
+    console.log(`  schedule_time=${device.schedule_time}, deviceMinutes=${deviceMinutes}, slotMinutes=${slotMinutes}, diff=${Math.abs(deviceMinutes - slotMinutes)}`);
     console.log(`  schedule_days=${JSON.stringify(device.schedule_days)}, includes_weekday=${device.schedule_days.includes(currentWeekday)}`);
+    console.log(`  Checking weekday match: ${currentWeekday} in [${device.schedule_days.join(',')}]`);
     
-    if (!device.schedule_days.includes(currentWeekday)) { console.log(`  skip: wrong weekday`); continue; }
+    if (!device.schedule_days.includes(currentWeekday)) { console.log(`  SKIP: wrong weekday`); continue; }
     // Trigger within 3 minutes of scheduled time to account for cron timing variance
-    if (Math.abs(deviceMinutes - slotMinutes) > 2) { console.log(`  skip: time diff > 2 min`); continue; }
+    if (Math.abs(deviceMinutes - slotMinutes) > 2) { console.log(`  SKIP: time diff > 2 min (${Math.abs(deviceMinutes - slotMinutes)})`); continue; }
     
     // Skip online check for testing
     // const lastSeen = device.last_seen_at ? new Date(device.last_seen_at).getTime() : 0;
