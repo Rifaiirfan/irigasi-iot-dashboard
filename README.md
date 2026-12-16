@@ -94,6 +94,34 @@ Buka http://localhost:3000. Salin `.env.example` menjadi `.env.local` lalu isi:
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `DEVICE_API_KEY` (harus sama dengan `API_KEY` di firmware)
 
+### Struktur Proyek
+
+```
+dashboard/            # repo utama (Next.js + firmware)
+├── src/              # aplikasi Next.js (app router, components, lib)
+├── supabase/         # schema & migrasi database
+├── migrations/       # skrip migrasi data manual
+└── firmware/         # firmware ESP32 (PlatformIO)
+    ├── include/config.h
+    └── src/main.cpp
+```
+
+### Firmware ESP32
+
+```bash
+cd firmware
+pio run              # build
+pio run -t upload    # flash ke board
+pio device monitor   # lihat log serial 115200
+```
+
+Sebelum flash, sesuaikan `firmware/include/config.h`:
+
+- `WIFI_SSID` / `WIFI_PASSWORD` (atau gunakan WiFiManager saat pertama boot)
+- `API_BASE_URL` → alamat dashboard (misal `https://irigasi-iot-dashboard.vercel.app`)
+- `DEVICE_ID` → harus sama dengan ID Petak di dashboard (misal `petak-2`)
+- `API_KEY` → harus sama dengan `DEVICE_API_KEY` di server
+
 ### Skrip
 
 | Perintah | Fungsi |

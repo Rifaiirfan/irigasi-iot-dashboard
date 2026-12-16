@@ -34,7 +34,7 @@ interface OverviewTabProps {
   onSubmitOpen: (e: React.FormEvent) => void;
   onStop: (deviceId: string) => void;
   prefersReduced: boolean;
-  initialAnimatedRef: { current: boolean };
+  skipInitialAnimation: boolean;
 }
 
 const TARGET_PRESETS = [1, 2, 5, 10];
@@ -99,7 +99,7 @@ export function OverviewTab({
   onSubmitOpen,
   onStop,
   prefersReduced,
-  initialAnimatedRef,
+  skipInitialAnimation,
 }: OverviewTabProps) {
   const selectedDevice =
     devices.find((d) => d.id === selectedDeviceId) ?? devices[0];
@@ -141,7 +141,7 @@ export function OverviewTab({
   const uniformityOver = uniformityPct > 10;
 
   const motionInitial = (offset: number) =>
-    initialAnimatedRef.current || prefersReduced
+    skipInitialAnimation || prefersReduced
       ? false
       : { opacity: 0, y: offset };
 

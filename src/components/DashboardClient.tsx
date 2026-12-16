@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
@@ -29,6 +29,12 @@ import type {
 } from "@/lib/types";
 import { calcDiffPercent, formatTime } from "@/lib/format";
 import { isDeviceOnline } from "@/lib/device";
+import {
+  applyTheme,
+  setTheme as persistTheme,
+  useTheme,
+} from "@/lib/theme";
+import { useHydrated } from "@/lib/use-hydrated";
 import {
   MOTION_DURATION,
   MOTION_EASE_OUT,
@@ -65,9 +71,9 @@ export function DashboardClient({
     useState<IrrigationSession[]>(initialSessions);
   const [readings, setReadings] = useState<Reading[]>(initialReadings);
   const [alerts, setAlerts] = useState<Alert[]>(initialAlerts);
-  const [hydrated, setHydrated] = useState(false);
+  const hydrated = useHydrated();
 
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const theme = useTheme();
   const [activeTab, setActiveTab] = useState<NavTab>("overview");
   const [notifOpen, setNotifOpen] = useState(false);
   const [usageMonth, setUsageMonth] = useState<string>(() =>
@@ -77,8 +83,9 @@ export function DashboardClient({
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>(
     initialDevices[0]?.id ?? "petak-1"
   );
-  const [targetInput, setTargetInput] = useState<string>(
-    String(initialDevices[0]?.last_target_liter ?? 2)
+  // `null` = ikuti target perangkat terpilih, sehingga tidak perlu effect sinkron.
+  const [targetInputOverride, setTargetInputOverride] = useState<string | null>(
+    null
   );
   const [sending, setSending] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -92,29 +99,16 @@ export function DashboardClient({
   } | null>(null);
 
   // Stagger kartu hanya saat pertama kali dimuat
-  const initialAnimatedRef = useRef(false);
+  const [initialAnimationDone, setInitialAnimationDone] = useState(false);
   useEffect(() => {
-    setHydrated(true);
-    const savedTheme = window.localStorage.getItem("hf_theme");
-    if (savedTheme === "dark") {
-      setTheme("dark");
-      document.documentElement.setAttribute("data-theme", "dark");
-    }
-    const t = setTimeout(() => {
-      initialAnimatedRef.current = true;
-    }, 500);
+    const t = setTimeout(() => setInitialAnimationDone(true), 500);
     return () => clearTimeout(t);
   }, []);
 
-  // Pastikan fokus selalu menunjuk petak yang masih ada.
+  // Terapkan tema tersimpan ke <html> (sinkronisasi dengan sistem eksternal).
   useEffect(() => {
-    if (devices.length === 0) return;
-    if (!devices.some((d) => d.id === selectedDeviceId)) {
-      const first = devices[0];
-      setSelectedDeviceId(first.id);
-      setTargetInput(String(first.last_target_liter));
-    }
-  }, [devices, selectedDeviceId]);
+    applyTheme(theme);
+  }, [theme]);
 
   async function changeControlMode(mode: ControlMode) {
     const deviceId = selectedDeviceId;
@@ -161,14 +155,7 @@ export function DashboardClient({
   }
 
   function toggleTheme() {
-    const next = theme === "light" ? "dark" : "light";
-    setTheme(next);
-    if (next === "dark") {
-      document.documentElement.setAttribute("data-theme", "dark");
-    } else {
-      document.documentElement.removeAttribute("data-theme");
-    }
-    window.localStorage.setItem("hf_theme", next);
+    persistTheme(theme === "light" ? "dark" : "light");
   }
 
   function showToast(type: "ok" | "err", text: string) {
@@ -220,20 +207,22 @@ export function DashboardClient({
     return () => clearInterval(timer);
   }, [refreshData]);
 
-  // Sinkronkan fase stepper perintah dari status perangkat aktual
-  useEffect(() => {
-    if (!trackedCmd) return;
+  // Fase stepper diturunkan dari status perangkat aktual (tanpa setState di effect).
+  const trackedCmdPhase = useMemo(() => {
+    if (!trackedCmd) return null;
     const dev = devices.find((d) => d.id === trackedCmd.deviceId);
-    if (!dev) return;
+    if (!dev) return trackedCmd;
 
     if (
       (trackedCmd.phase === "waiting" || trackedCmd.phase === "received") &&
       dev.is_valve_open
     ) {
-      setTrackedCmd({ deviceId: dev.id, phase: "running" });
-    } else if (trackedCmd.phase === "running" && !dev.is_valve_open) {
-      setTrackedCmd({ deviceId: dev.id, phase: "done" });
+      return { deviceId: dev.id, phase: "running" as CommandPhase };
     }
+    if (trackedCmd.phase === "running" && !dev.is_valve_open) {
+      return { deviceId: dev.id, phase: "done" as CommandPhase };
+    }
+    return trackedCmd;
   }, [devices, trackedCmd]);
 
   const notifications = useMemo(() => {
@@ -343,6 +332,8 @@ export function DashboardClient({
   );
 
   const controlMode: ControlMode = selectedDevice?.control_mode ?? "manual";
+  const targetInput =
+    targetInputOverride ?? String(selectedDevice?.last_target_liter ?? 2);
 
   async function acknowledgeAlert(id?: string) {
     try {
@@ -543,7 +534,7 @@ export function DashboardClient({
 
   function selectDevice(d: Device) {
     setSelectedDeviceId(d.id);
-    setTargetInput(String(d.last_target_liter));
+    setTargetInputOverride(null);
   }
 
   return (
@@ -850,15 +841,15 @@ export function DashboardClient({
                   selectedDeviceId={selectedDeviceId}
                   targetInput={targetInput}
                   sending={sending}
-                  trackedCmd={trackedCmd}
+                  trackedCmd={trackedCmdPhase}
                   mode={controlMode}
                   onModeChange={changeControlMode}
                   onSelectDevice={selectDevice}
-                  onTargetInputChange={setTargetInput}
+                  onTargetInputChange={setTargetInputOverride}
                   onSubmitOpen={handleOpenSubmit}
                   onStop={(id) => sendCommand(id, "stop")}
                   prefersReduced={!!prefersReduced}
-                  initialAnimatedRef={initialAnimatedRef}
+                  skipInitialAnimation={initialAnimationDone}
                 />
               )}
 
