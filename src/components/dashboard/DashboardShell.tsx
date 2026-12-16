@@ -205,8 +205,8 @@ function ShellContent({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main content - scrollable area with bottom padding for fixed nav */}
-      <main className="flex-1 p-4 sm:p-6 max-w-5xl w-full mx-auto overflow-y-auto">
-        <div style={{ paddingBottom: "4rem" }}>{children}</div>
+      <main className="flex-1 p-4 sm:p-6 max-w-5xl w-full mx-auto overflow-y-auto pb-20">
+        {children}
       </main>
       
       {/* Bottom tab bar (mobile) */}
