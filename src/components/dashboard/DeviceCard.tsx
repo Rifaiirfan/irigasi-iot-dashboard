@@ -1,6 +1,7 @@
 "use client";
 
-import { Droplets, AlertCircle, CheckCircle, XCircle } from "lucide-react";
+import { useState } from "react";
+import { Droplets, AlertCircle, CheckCircle, XCircle, Play } from "lucide-react";
 import { formatWibClock } from "@/lib/format";
 import { formatRelativeTime } from "@/lib/relative-time";
 import type { Device, Session, Reading, Alert } from "@/lib/types";
@@ -11,7 +12,7 @@ interface DeviceCardProps {
   sessions: Session[];
   readings: Reading[];
   alerts: Alert[];
-  onOpenValve: () => void;
+  onOpenValve: (targetLiter?: number) => void;
   onCloseValve: () => void;
   controlMode: "manual" | "auto";
 }
@@ -26,19 +27,33 @@ export function DeviceCard({
   controlMode,
 }: DeviceCardProps) {
   const isOnline = isDeviceOnline(device.last_seen_at);
-  const lastSession = sessions.find(s => s.device_id === device.id && s.status === "completed");
-  const hasAlert = alerts.some(a => a.device_id === device.id && !a.acknowledged);
+  const lastSession = sessions.find(
+    (s) => s.device_id === device.id && s.status === "completed"
+  );
+  const hasAlert = alerts.some(
+    (a) => a.device_id === device.id && !a.acknowledged
+  );
+
+  // Target default dari perangkat; pengguna bisa override sebelum membuka valve.
+  const defaultTarget = String(
+    device.base_target_liter || device.last_target_liter || 2
+  );
+  const [targetOverride, setTargetOverride] = useState<string | null>(null);
+  const targetInput = targetOverride ?? defaultTarget;
 
   // Handle schedule indicator: badge "Menyiram (jadwal)"
   const isIrrigating = device.is_valve_open;
-  const isScheduledIrrigating = isIrrigating && controlMode === "auto" && device.schedule_enabled;
+  const isScheduledIrrigating =
+    isIrrigating && controlMode === "auto" && device.schedule_enabled;
 
   // Get last reading for flow rate
-  const lastReading = readings.find(r => r.device_id === device.id);
+  const lastReading = readings.find((r) => r.device_id === device.id);
   const currentFlow = lastReading?.flow_lpm ?? 0;
 
   // Calculate deficit if session is ongoing from schedule
-  const currentSession = sessions.find(s => s.device_id === device.id && s.status === "active");
+  const currentSession = sessions.find(
+    (s) => s.device_id === device.id && s.status === "active"
+  );
   const sessionProgress = currentSession?.actual_liter ?? 0;
   const sessionTarget = currentSession?.target_liter ?? 0;
   const progressPct =
@@ -51,13 +66,19 @@ export function DeviceCard({
     ? formatRelativeTime(currentSession.started_at).relative
     : "";
 
+  const parsedTarget = Number(targetInput);
+  const targetValid =
+    Number.isFinite(parsedTarget) && parsedTarget > 0 && parsedTarget <= 10000;
+
   // Badge status with icon
   const getStatusBadge = () => {
     if (!isOnline) {
       return (
         <div className="flex items-center gap-1.5">
           <XCircle className="h-4 w-4" style={{ color: "#9ca3af" }} />
-          <span className="text-sm" style={{ color: "#9ca3af" }}>Offline</span>
+          <span className="text-sm" style={{ color: "#9ca3af" }}>
+            Offline
+          </span>
         </div>
       );
     }
@@ -65,7 +86,9 @@ export function DeviceCard({
       return (
         <div className="flex items-center gap-1.5">
           <Droplets className="h-4 w-4" style={{ color: "#2563eb" }} />
-          <span className="text-sm" style={{ color: "#2563eb" }}>Menyiram (jadwal)</span>
+          <span className="text-sm" style={{ color: "#2563eb" }}>
+            Menyiram (jadwal)
+          </span>
         </div>
       );
     }
@@ -73,7 +96,9 @@ export function DeviceCard({
       return (
         <div className="flex items-center gap-1.5">
           <Droplets className="h-4 w-4" style={{ color: "#2563eb" }} />
-          <span className="text-sm" style={{ color: "#2563eb" }}>Menyiram</span>
+          <span className="text-sm" style={{ color: "#2563eb" }}>
+            Menyiram
+          </span>
         </div>
       );
     }
@@ -81,14 +106,18 @@ export function DeviceCard({
       return (
         <div className="flex items-center gap-1.5">
           <AlertCircle className="h-4 w-4" style={{ color: "#dc2626" }} />
-          <span className="text-sm" style={{ color: "#dc2626" }}>Error</span>
+          <span className="text-sm" style={{ color: "#dc2626" }}>
+            Error
+          </span>
         </div>
       );
     }
     return (
       <div className="flex items-center gap-1.5">
         <CheckCircle className="h-4 w-4" style={{ color: "#22c55e" }} />
-        <span className="text-sm" style={{ color: "#22c55e" }}>Online</span>
+        <span className="text-sm" style={{ color: "#22c55e" }}>
+          Online
+        </span>
       </div>
     );
   };
@@ -159,28 +188,14 @@ export function DeviceCard({
     return null;
   };
 
-  // Button state
-  const getButtonState = () => {
-    if (!isOnline) {
-      return { open: false, disabled: true, reason: "Perangkat offline" };
-    }
-    if (isIrrigating) {
-      // Valve terbuka (manual maupun jadwal) selalu bisa ditutup.
-      return { open: true, disabled: false, reason: "" };
-    }
-    return { open: false, disabled: false, reason: "" };
-  };
-
-  const buttonState = getButtonState();
-
   return (
     <div
       className="rounded-xl border p-4 sm:p-5 flex flex-col gap-3"
       style={{ backgroundColor: "var(--card)", borderColor: "var(--border)" }}
     >
       {/* Header row */}
-      <div className="flex items-center justify-between">
-        <div className="flex-1">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex-1 min-w-0">
           <h3 className="font-medium text-base">
             {device.name}
             <span
@@ -197,33 +212,69 @@ export function DeviceCard({
       {/* Card content */}
       {renderCardContent()}
 
+      {/* Target input saat valve tertutup & online */}
+      {isOnline && !isIrrigating && (
+        <div>
+          <label
+            htmlFor={`target-${device.id}`}
+            className="block text-xs font-medium mb-1"
+            style={{ color: "var(--text-muted)" }}
+          >
+            Target penyiraman (L)
+          </label>
+          <input
+            id={`target-${device.id}`}
+            type="number"
+            inputMode="decimal"
+            step="0.1"
+            min="0.1"
+            max="10000"
+            value={targetInput}
+            onChange={(e) => setTargetOverride(e.target.value)}
+            aria-invalid={!targetValid}
+            className="w-full min-h-[44px] rounded-lg border px-3 text-sm tabular-nums"
+            style={{
+              backgroundColor: "var(--bg-subtle)",
+              borderColor: targetValid ? "var(--border)" : "var(--danger)",
+              color: "var(--text)",
+            }}
+          />
+        </div>
+      )}
+
       {/* Buttons */}
-      <div className="flex gap-2 pt-2 border-t" style={{ borderColor: "var(--border)" }}>
-        {buttonState.open ? (
+      <div
+        className="flex gap-2 pt-2 border-t mt-auto"
+        style={{ borderColor: "var(--border)" }}
+      >
+        {!isOnline ? (
+          <button
+            type="button"
+            disabled
+            className="flex-1 min-h-[44px] px-3 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2"
+            style={{ backgroundColor: "#9ca3af", color: "#FFFFFF" }}
+          >
+            Perangkat offline
+          </button>
+        ) : isIrrigating ? (
           <button
             type="button"
             onClick={onCloseValve}
-            disabled={buttonState.disabled}
-            className="flex-1 min-h-[44px] px-3 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2"
-            style={{
-              backgroundColor: buttonState.disabled ? "#9ca3af" : "#dc2626",
-              color: "#FFFFFF",
-            }}
+            className="flex-1 min-h-[44px] px-3 rounded-lg font-medium transition-colors focus:outline-none focus:ring-2"
+            style={{ backgroundColor: "#dc2626", color: "#FFFFFF" }}
           >
-            {buttonState.reason || "Tutup Valve"}
+            Tutup Valve
           </button>
         ) : (
           <button
             type="button"
-            onClick={onOpenValve}
-            disabled={buttonState.disabled}
-            className="flex-1 min-h-[44px] px-3 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2"
-            style={{
-              backgroundColor: buttonState.disabled ? "#9ca3af" : "#22c55e",
-              color: "#FFFFFF",
-            }}
+            onClick={() => onOpenValve(targetValid ? parsedTarget : undefined)}
+            disabled={!targetValid}
+            className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-3 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2"
+            style={{ backgroundColor: "#22c55e", color: "#FFFFFF" }}
           >
-            {buttonState.reason || "Buka Valve"}
+            <Play className="h-4 w-4" />
+            Buka Valve
           </button>
         )}
       </div>

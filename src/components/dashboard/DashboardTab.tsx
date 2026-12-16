@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Droplets, AlertCircle } from "lucide-react";
+import { Droplets, AlertCircle, CheckCircle } from "lucide-react";
 import { useDashboard } from "./DashboardContext";
 import { DeviceCard } from "./DeviceCard";
 import { WaterUniformityCard } from "./WaterUniformityCard";
@@ -9,8 +9,20 @@ import { DashboardHeader } from "./DashboardHeader";
 import { isDeviceOnline } from "@/lib/device";
 
 export function DashboardTab() {
-  const { devices, sessions, readings, alerts, loading, error, commandError, clearCommandError, sendCommand, sending } =
-    useDashboard();
+  const {
+    devices,
+    sessions,
+    readings,
+    alerts,
+    loading,
+    error,
+    commandError,
+    notice,
+    clearCommandError,
+    clearNotice,
+    sendCommand,
+    sending,
+  } = useDashboard();
 
   // Jumlah petak yang sedang disiram oleh jadwal
   const scheduleRunning = devices.filter(
@@ -116,6 +128,31 @@ export function DashboardTab() {
         </div>
       )}
 
+      {/* Perintah berhasil dikirim */}
+      {notice && !commandError && (
+        <div
+          className="flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm"
+          style={{
+            backgroundColor: "var(--primary-soft)",
+            borderColor: "var(--primary)",
+            color: "var(--primary)",
+          }}
+          role="status"
+        >
+          <span className="flex items-center gap-2">
+            <CheckCircle className="h-4 w-4 shrink-0" />
+            {notice}
+          </span>
+          <button
+            type="button"
+            onClick={clearNotice}
+            className="min-h-[44px] px-2 underline"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
+
       {/* Device Grid */}
       {orderedDevices.length === 0 ? (
         <EmptyStateDevices />
@@ -128,7 +165,9 @@ export function DashboardTab() {
               sessions={sessions}
               readings={readings}
               alerts={alerts}
-              onOpenValve={() => sendCommand(device.id, "open")}
+              onOpenValve={(targetLiter) =>
+                sendCommand(device.id, "open", targetLiter)
+              }
               onCloseValve={() => sendCommand(device.id, "stop")}
               controlMode={device.control_mode}
             />

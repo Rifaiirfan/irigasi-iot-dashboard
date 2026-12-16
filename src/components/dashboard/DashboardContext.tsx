@@ -7,6 +7,7 @@ import {
   useEffect,
   useState,
 } from "react";
+import { useRouter } from "next/navigation";
 import type { Alert, Device, Reading, Session } from "@/lib/types";
 
 export interface DashboardContextValue {
@@ -15,12 +16,20 @@ export interface DashboardContextValue {
   readings: Reading[];
   alerts: Alert[];
   loading: boolean;
+  refreshing: boolean;
   error: string | null;
   commandError: string | null;
+  notice: string | null;
   clearCommandError: () => void;
+  clearNotice: () => void;
   refreshData: () => Promise<void>;
+  acknowledgeAlert: (id?: string) => Promise<void>;
   sending: boolean;
-  sendCommand: (deviceId: string, action: "open" | "stop") => Promise<void>;
+  sendCommand: (
+    deviceId: string,
+    action: "open" | "stop",
+    targetLiter?: number
+  ) => Promise<boolean>;
 }
 
 const DashboardContext = createContext<DashboardContextValue | null>(null);
@@ -41,18 +50,25 @@ interface DashboardPayload {
 }
 
 export function DashboardProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [devices, setDevices] = useState<Device[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [readings, setReadings] = useState<Reading[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [commandError, setCommandError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
   const fetchData = useCallback(async () => {
     try {
       const res = await fetch("/api/dashboard", { cache: "no-store" });
+      if (res.status === 401) {
+        router.push("/login");
+        return;
+      }
       if (!res.ok) {
         setError("Gagal mengambil data.");
         return;
@@ -68,11 +84,15 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [router]);
 
   const refreshData = useCallback(async () => {
-    setLoading(true);
-    await fetchData();
+    setRefreshing(true);
+    try {
+      await fetchData();
+    } finally {
+      setRefreshing(false);
+    }
   }, [fetchData]);
 
   useEffect(() => {
@@ -86,13 +106,37 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(timer);
   }, [fetchData]);
 
+  const acknowledgeAlert = useCallback(async (id?: string) => {
+    try {
+      const res = await fetch("/api/alerts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(id ? { id } : { all: true }),
+      });
+      if (!res.ok) {
+        setCommandError("Gagal menandai alert.");
+        return;
+      }
+      setAlerts((prev) =>
+        id ? prev.filter((alert) => alert.id !== id) : []
+      );
+    } catch {
+      setCommandError("Koneksi gagal saat menandai alert.");
+    }
+  }, []);
+
   const sendCommand = useCallback(
-    async (deviceId: string, action: "open" | "stop") => {
+    async (
+      deviceId: string,
+      action: "open" | "stop",
+      targetLiterInput?: number
+    ): Promise<boolean> => {
       setSending(true);
       try {
         const device = devices.find((d) => d.id === deviceId);
         const targetLiter =
-          device?.base_target_liter || device?.last_target_liter || 1;
+          targetLiterInput ??
+          (device?.base_target_liter || device?.last_target_liter || 1);
 
         const res = await fetch("/api/command", {
           method: "POST",
@@ -113,13 +157,23 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
             // abaikan body yang bukan JSON
           }
           setCommandError(message);
-          return;
+          setNotice(null);
+          return false;
         }
 
+        const label = device?.name ?? deviceId;
         setCommandError(null);
+        setNotice(
+          action === "open"
+            ? `Perintah buka valve dikirim ke ${label} (${targetLiter} L).`
+            : `Perintah stop dikirim ke ${label}.`
+        );
         await fetchData();
+        return true;
       } catch {
         setCommandError("Koneksi gagal saat mengirim perintah.");
+        setNotice(null);
+        return false;
       } finally {
         setSending(false);
       }
@@ -133,10 +187,14 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     readings,
     alerts,
     loading,
+    refreshing,
     error,
     commandError,
+    notice,
     clearCommandError: () => setCommandError(null),
+    clearNotice: () => setNotice(null),
     refreshData,
+    acknowledgeAlert,
     sending,
     sendCommand,
   };

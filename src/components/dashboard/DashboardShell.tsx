@@ -1,12 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Menu, Home, Calendar, Droplets, Bell, LogOut, Moon, Sun } from "lucide-react";
+import {
+  AlertTriangle,
+  Bell,
+  Calendar,
+  ClipboardList,
+  Droplets,
+  History,
+  Home,
+  LogOut,
+  Menu,
+  Moon,
+  RefreshCw,
+  Sprout,
+  Sun,
+  X,
+} from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { createClient } from "@/lib/supabase/client";
-import { setTheme, useTheme } from "@/lib/theme";
+import { applyTheme, setTheme, useTheme } from "@/lib/theme";
+import { isDeviceOnline } from "@/lib/device";
+import { formatWibDateTime } from "@/lib/format";
 import type { AlertType } from "@/lib/types";
 import { DashboardProvider, useDashboard } from "./DashboardContext";
 
@@ -22,6 +39,21 @@ const ALERT_TYPE_LABEL: Record<AlertType, string> = {
   under_target: "Kekurangan air",
 };
 
+interface NavItem {
+  href: string;
+  label: string;
+  shortLabel: string;
+  Icon: typeof Home;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { href: "/dashboard", label: "Dashboard", shortLabel: "Dashboard", Icon: Home },
+  { href: "/penjadwalan", label: "Penjadwalan", shortLabel: "Jadwal", Icon: Calendar },
+  { href: "/riwayat", label: "Riwayat Sesi", shortLabel: "Riwayat", Icon: History },
+  { href: "/pemakaian", label: "Pemakaian", shortLabel: "Pemakaian", Icon: ClipboardList },
+  { href: "/petak", label: "Petak & Pengelola", shortLabel: "Petak", Icon: Sprout },
+];
+
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
     <DashboardProvider>
@@ -33,31 +65,42 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 function ShellContent({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
+  const theme = useTheme();
 
-  // Tab config: matches requirements exactly
-  const navItems: { id: string; label: string; Icon: typeof Home }[] = [
-    { id: "/dashboard", label: "Dashboard", Icon: Home },
-    { id: "/penjadwalan", label: "Penjadwalan", Icon: Calendar },
-  ];
+  // Terapkan tema tersimpan ke <html> (sinkronisasi dengan sistem eksternal).
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] lg:pl-56">
       {/* Topbar */}
-      <header className="sticky top-0 z-30 border-b" style={{ backgroundColor: "var(--card)", borderColor: "var(--border)" }}>
+      <header
+        className="sticky top-0 z-30 border-b"
+        style={{ backgroundColor: "var(--card)", borderColor: "var(--border)" }}
+      >
         <div className="flex items-center justify-between px-4 py-2.5">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
               className="lg:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border cursor-pointer"
-              style={{ backgroundColor: "var(--water-soft)", borderColor: "var(--border)", color: "var(--water)" }}
+              style={{
+                backgroundColor: "var(--water-soft)",
+                borderColor: "var(--border)",
+                color: "var(--water)",
+              }}
               aria-label="Menu"
             >
               <Menu className="h-5 w-5" />
             </button>
             <div
               className="flex h-9 w-9 items-center justify-center rounded-lg border"
-              style={{ backgroundColor: "var(--water-soft)", borderColor: "var(--border)", color: "var(--water)" }}
+              style={{
+                backgroundColor: "var(--water-soft)",
+                borderColor: "var(--border)",
+                color: "var(--water)",
+              }}
             >
               <Droplets className="h-5 w-5" />
             </div>
@@ -73,6 +116,7 @@ function ShellContent({ children }: { children: React.ReactNode }) {
 
           <div className="flex items-center gap-1.5 sm:gap-2">
             <ThemeToggle />
+            <RefreshButton />
             <NotificationButton />
             <LogoutButton />
           </div>
@@ -94,37 +138,42 @@ function ShellContent({ children }: { children: React.ReactNode }) {
               initial={{ x: -280 }}
               animate={{ x: 0 }}
               exit={{ x: -280 }}
-              transition={{ duration: MOTION_DURATION.transition, ease: MOTION_EASE_OUT }}
+              transition={{
+                duration: MOTION_DURATION.transition,
+                ease: MOTION_EASE_OUT,
+              }}
               className="absolute top-0 left-0 h-full w-72 border-r p-3 flex flex-col"
-              style={{ backgroundColor: "var(--card)", borderColor: "var(--border)" }}
+              style={{
+                backgroundColor: "var(--card)",
+                borderColor: "var(--border)",
+              }}
             >
-              <p
-                className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider"
-                style={{ color: "var(--text-muted)" }}
-              >
-                Menu
-              </p>
+              <div className="flex items-center justify-between px-3 mb-2">
+                <p
+                  className="text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  Menu
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(false)}
+                  aria-label="Tutup menu"
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
               <nav className="space-y-1">
-                {navItems.map(item => (
-                  <Link
-                    key={item.id}
-                    href={item.id}
+                {NAV_ITEMS.map((item) => (
+                  <NavLink
+                    key={item.href}
+                    item={item}
+                    active={pathname === item.href}
+                    layoutId="sidebarActiveMobile"
                     onClick={() => setSidebarOpen(false)}
-                    aria-current={pathname === item.id ? "page" : undefined}
-                    className="relative w-full min-h-[44px] flex items-center gap-2.5 rounded-lg px-3 text-sm font-medium cursor-pointer"
-                    style={{ color: pathname === item.id ? "var(--primary-fg)" : "var(--text)" }}
-                  >
-                    {pathname === item.id && (
-                      <motion.span
-                        layoutId="sidebarActive"
-                        transition={{ duration: MOTION_DURATION.transition, ease: MOTION_EASE_OUT }}
-                        className="absolute inset-0 rounded-lg"
-                        style={{ backgroundColor: "var(--primary)" }}
-                      />
-                    )}
-                    <item.Icon className="relative z-10 h-4 w-4 shrink-0" />
-                    <span className="relative z-10">{item.label}</span>
-                  </Link>
+                  />
                 ))}
               </nav>
             </motion.aside>
@@ -144,25 +193,13 @@ function ShellContent({ children }: { children: React.ReactNode }) {
           Menu
         </p>
         <nav className="space-y-1">
-          {navItems.map(item => (
-            <Link
-              key={item.id}
-              href={item.id}
-              aria-current={pathname === item.id ? "page" : undefined}
-              className="relative w-full min-h-[44px] flex items-center gap-2.5 rounded-lg px-3 text-sm font-medium cursor-pointer"
-              style={{ color: pathname === item.id ? "var(--primary-fg)" : "var(--text)" }}
-            >
-              {pathname === item.id && (
-                <motion.span
-                  layoutId="sidebarActive"
-                  transition={{ duration: MOTION_DURATION.transition, ease: MOTION_EASE_OUT }}
-                  className="absolute inset-0 rounded-lg"
-                  style={{ backgroundColor: "var(--primary)" }}
-                />
-              )}
-              <item.Icon className="relative z-10 h-4 w-4 shrink-0" />
-              <span className="relative z-10">{item.label}</span>
-            </Link>
+          {NAV_ITEMS.map((item) => (
+            <NavLink
+              key={item.href}
+              item={item}
+              active={pathname === item.href}
+              layoutId="sidebarActive"
+            />
           ))}
         </nav>
       </aside>
@@ -179,14 +216,14 @@ function ShellContent({ children }: { children: React.ReactNode }) {
         style={{ backgroundColor: "var(--card)", borderColor: "var(--border)" }}
       >
         <div className="flex">
-          {navItems.map(item => {
-            const active = pathname === item.id;
+          {NAV_ITEMS.map((item) => {
+            const active = pathname === item.href;
             return (
               <Link
-                key={item.id}
-                href={item.id}
+                key={item.href}
+                href={item.href}
                 aria-current={active ? "page" : undefined}
-                className="relative flex-1 min-h-[56px] flex flex-col items-center justify-center gap-1 text-xs font-medium"
+                className="relative flex-1 min-h-[56px] flex flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium"
                 style={{
                   color: active ? "var(--primary)" : "var(--text-muted)",
                   paddingBottom: "env(safe-area-inset-bottom)",
@@ -199,13 +236,49 @@ function ShellContent({ children }: { children: React.ReactNode }) {
                   />
                 )}
                 <item.Icon className="h-5 w-5" />
-                <span>{item.label}</span>
+                <span className="truncate max-w-full">{item.shortLabel}</span>
               </Link>
             );
           })}
         </div>
       </nav>
     </div>
+  );
+}
+
+function NavLink({
+  item,
+  active,
+  layoutId,
+  onClick,
+}: {
+  item: NavItem;
+  active: boolean;
+  layoutId: string;
+  onClick?: () => void;
+}) {
+  return (
+    <Link
+      href={item.href}
+      onClick={onClick}
+      aria-current={active ? "page" : undefined}
+      className="relative w-full min-h-[44px] flex items-center gap-2.5 rounded-lg px-3 text-sm font-medium cursor-pointer"
+      style={{ color: active ? "var(--primary-fg)" : "var(--text)" }}
+    >
+      {active && (
+        <motion.span
+          layoutId={layoutId}
+          transition={{
+            duration: MOTION_DURATION.transition,
+            ease: MOTION_EASE_OUT,
+          }}
+          className="absolute inset-0 rounded-lg"
+          style={{ backgroundColor: "var(--primary)" }}
+        />
+      )}
+      <item.Icon className="relative z-10 h-4 w-4 shrink-0" />
+      <span className="relative z-10">{item.label}</span>
+    </Link>
   );
 }
 
@@ -217,18 +290,98 @@ function ThemeToggle() {
       type="button"
       onClick={() => setTheme(theme === "light" ? "dark" : "light")}
       whileTap={{ scale: 0.98 }}
-      aria-label={theme === "light" ? "Aktifkan mode gelap" : "Aktifkan mode terang"}
+      aria-label={
+        theme === "light" ? "Aktifkan mode gelap" : "Aktifkan mode terang"
+      }
       className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border cursor-pointer"
-      style={{ borderColor: "var(--border)", backgroundColor: "var(--card)", color: "var(--text)" }}
+      style={{
+        borderColor: "var(--border)",
+        backgroundColor: "var(--card)",
+        color: "var(--text)",
+      }}
     >
-      {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+      {theme === "light" ? (
+        <Moon className="h-4 w-4" />
+      ) : (
+        <Sun className="h-4 w-4" />
+      )}
+    </motion.button>
+  );
+}
+
+function RefreshButton() {
+  const { refreshData, refreshing } = useDashboard();
+
+  return (
+    <motion.button
+      type="button"
+      onClick={() => void refreshData()}
+      whileTap={{ scale: 0.98 }}
+      aria-label="Muat ulang data"
+      className="min-h-[44px] min-w-[44px] sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-lg border text-xs font-medium cursor-pointer"
+      style={{
+        borderColor: "var(--border)",
+        backgroundColor: "var(--card)",
+        color: "var(--text)",
+      }}
+    >
+      <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+      <span className="hidden sm:inline">Muat Ulang</span>
     </motion.button>
   );
 }
 
 function NotificationButton() {
-  const { alerts } = useDashboard();
+  const { alerts, devices, sessions, acknowledgeAlert } = useDashboard();
   const [notifOpen, setNotifOpen] = useState(false);
+
+  const notifications = useMemo(() => {
+    const list: {
+      id: string;
+      title: string;
+      detail: string;
+      alertId?: string;
+    }[] = [];
+
+    for (const alert of alerts) {
+      const device = devices.find((d) => d.id === alert.device_id);
+      list.push({
+        id: `alert-${alert.id}`,
+        alertId: alert.id,
+        title: `${device?.name ?? alert.device_id}: ${
+          ALERT_TYPE_LABEL[alert.type] ?? alert.type
+        }`,
+        detail: alert.message,
+      });
+    }
+
+    for (const device of devices) {
+      if (!isDeviceOnline(device.last_seen_at)) {
+        list.push({
+          id: `offline-${device.id}`,
+          title: `${device.name} offline`,
+          detail: device.last_seen_at
+            ? `Terakhir aktif ${formatWibDateTime(device.last_seen_at)}`
+            : "Belum pernah mengirim data",
+        });
+      }
+    }
+
+    for (const session of sessions.slice(0, 5)) {
+      if (
+        session.stop_reason === "TIDAK_ADA_ALIRAN" ||
+        session.stop_reason === "BATAS_WAKTU_MAKSIMUM"
+      ) {
+        list.push({
+          id: `session-${session.id}`,
+          title: `${session.device_id}: ${session.stop_reason}`,
+          detail: `Berhenti di ${session.actual_liter.toFixed(2)} L`,
+        });
+      }
+    }
+
+    return list;
+  }, [alerts, devices, sessions]);
 
   return (
     <div className="relative">
@@ -238,15 +391,19 @@ function NotificationButton() {
         aria-label="Notifikasi"
         aria-expanded={notifOpen}
         className="relative min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border cursor-pointer"
-        style={{ borderColor: "var(--border)", backgroundColor: "var(--card)", color: "var(--text)" }}
+        style={{
+          borderColor: "var(--border)",
+          backgroundColor: "var(--card)",
+          color: "var(--text)",
+        }}
       >
         <Bell className="h-4 w-4" />
-        {alerts.length > 0 && (
+        {notifications.length > 0 && (
           <span
             className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold tabular-nums"
             style={{ backgroundColor: "var(--amber)", color: "#FFFFFF" }}
           >
-            {alerts.length}
+            {notifications.length}
           </span>
         )}
       </motion.button>
@@ -258,24 +415,79 @@ function NotificationButton() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: MOTION_DURATION.transition }}
-            className="absolute right-0 top-12 w-72 sm:w-80 max-w-[calc(100vw-2rem)] rounded-xl border p-3"
-            style={{ backgroundColor: "var(--card)", borderColor: "var(--border)" }}
+            className="absolute right-0 top-12 w-72 sm:w-80 max-w-[calc(100vw-2rem)] rounded-xl border p-3 shadow-md z-40"
+            style={{
+              backgroundColor: "var(--card)",
+              borderColor: "var(--border)",
+            }}
           >
-            <p className="font-semibold mb-2">Notifikasi</p>
-            <div className="space-y-2 max-h-64 overflow-y-auto">
-              {alerts.length === 0 ? (
-                <p className="text-sm" style={{ color: "var(--text-muted)" }}>Tidak ada notifikasi</p>
-              ) : (
-                alerts.slice(0, 5).map(alert => (
-                  <div key={alert.id} className="p-2 rounded border" style={{ borderColor: "var(--border)" }}>
-                    <p className="text-sm font-medium">
-                      {ALERT_TYPE_LABEL[alert.type] ?? "Notifikasi"}
-                    </p>
-                    <p className="text-xs" style={{ color: "var(--text-muted)" }}>{alert.message}</p>
-                  </div>
-                ))
-              )}
+            <div className="mb-2 flex items-center justify-between gap-2 text-xs font-semibold">
+              <span>Notifikasi ({notifications.length})</span>
+              <div className="flex items-center gap-2">
+                {alerts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void acknowledgeAlert()}
+                    className="text-[11px] font-medium underline cursor-pointer"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Tandai semua
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen(false)}
+                  aria-label="Tutup panel notifikasi"
+                  className="p-1 cursor-pointer"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
+
+            {notifications.length === 0 ? (
+              <p
+                className="text-sm py-1"
+                style={{ color: "var(--text-muted)" }}
+              >
+                Semua perangkat dan sesi normal.
+              </p>
+            ) : (
+              <ul className="space-y-2 max-h-64 overflow-y-auto">
+                {notifications.map((item) => (
+                  <li
+                    key={item.id}
+                    className="rounded-lg border p-2 text-xs"
+                    style={{
+                      backgroundColor: "var(--amber-soft)",
+                      borderColor: "var(--amber)",
+                    }}
+                  >
+                    <p
+                      className="font-semibold flex items-start gap-1.5"
+                      style={{ color: "var(--amber)" }}
+                    >
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                      <span>{item.title}</span>
+                    </p>
+                    <p className="mt-0.5" style={{ color: "var(--text)" }}>
+                      {item.detail}
+                    </p>
+                    {item.alertId && (
+                      <button
+                        type="button"
+                        onClick={() => void acknowledgeAlert(item.alertId)}
+                        className="mt-1 text-[11px] font-medium underline cursor-pointer"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        Tandai dibaca
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -298,10 +510,15 @@ function LogoutButton() {
       type="button"
       onClick={handleLogout}
       aria-label="Keluar"
-      className="relative min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border cursor-pointer"
-      style={{ borderColor: "var(--border)", backgroundColor: "var(--card)", color: "var(--text)" }}
+      className="relative min-h-[44px] min-w-[44px] sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold cursor-pointer"
+      style={{
+        borderColor: "var(--border)",
+        backgroundColor: "var(--bg-subtle)",
+        color: "var(--text)",
+      }}
     >
       <LogOut className="h-4 w-4" />
+      <span className="hidden sm:inline">Keluar</span>
     </motion.button>
   );
 }
