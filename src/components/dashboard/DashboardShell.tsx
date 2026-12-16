@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -56,16 +56,56 @@ const NAV_ITEMS: NavItem[] = [
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
-    <DashboardProvider>
-      <ShellContent>{children}</ShellContent>
-    </DashboardProvider>
-  );
+  <DashboardProvider>
+    {/* CSS variable for header height - set dynamically via ref */}
+    <style>{`
+      :root {
+        --header-h: 48px;
+      }
+      @media (max-width: 1023px) {
+        :root {
+          --header-h: 56px;
+        }
+      }
+    `}</style>
+    <ShellContent>{children}</ShellContent>
+  </DashboardProvider>
+);
 }
 
 function ShellContent({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
   const theme = useTheme();
+  const headerRef = useRef<HTMLElement>(null);
+  const [headerHeight, setHeaderHeight] = useState(48);
+
+  // Measure header height dynamically for proper sidebar positioning
+  useEffect(() => {
+    const updateHeight = () => {
+      if (headerRef.current) {
+        setHeaderHeight(headerRef.current.offsetHeight);
+      }
+    };
+    updateHeight();
+    window.addEventListener('resize', updateHeight);
+    return () => window.removeEventListener('resize', updateHeight);
+  }, []);
+
+  // Apply CSS variable to root element
+  useEffect(() => {
+    document.documentElement.style.setProperty('--header-h', `${headerHeight}px`);
+  }, [headerHeight]);
+
+  // Scroll active nav item into view on mobile when opened
+  useEffect(() => {
+    if (sidebarOpen) {
+      const activeLink = document.querySelector(`[href="${pathname}"]`);
+      if (activeLink) {
+        activeLink.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  }, [sidebarOpen, pathname]);
 
   // Terapkan tema tersimpan ke <html> (sinkronisasi dengan sistem eksternal).
   useEffect(() => {
@@ -73,12 +113,13 @@ function ShellContent({ children }: { children: React.ReactNode }) {
   }, [theme]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] lg:pl-56">
-      {/* Topbar */}
-      <header
-        className="sticky top-0 z-30 border-b"
-        style={{ backgroundColor: "var(--card)", borderColor: "var(--border)" }}
-      >
+  <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] lg:pl-56">
+    {/* Topbar - header with dynamic height reference */}
+    <header
+      ref={headerRef}
+      className="sticky top-0 z-30 border-b"
+      style={{ backgroundColor: "var(--card)", borderColor: "var(--border)" }}
+    >
         <div className="flex items-center justify-between px-4 py-2.5">
           <div className="flex items-center gap-2.5">
             <button
@@ -142,7 +183,7 @@ function ShellContent({ children }: { children: React.ReactNode }) {
                 duration: MOTION_DURATION.transition,
                 ease: MOTION_EASE_OUT,
               }}
-              className="absolute top-0 left-0 h-full w-72 border-r p-3 flex flex-col"
+              className="absolute top-0 left-0 h-full w-72 border-r p-3 flex flex-col overflow-y-auto overscroll-contain"
               style={{
                 backgroundColor: "var(--card)",
                 borderColor: "var(--border)",
@@ -181,9 +222,9 @@ function ShellContent({ children }: { children: React.ReactNode }) {
         )}
       </AnimatePresence>
 
-      {/* Desktop sidebar */}
+      {/* Desktop sidebar - positioned below header */}
       <aside
-        className="hidden lg:flex lg:w-56 lg:flex-col lg:fixed lg:inset-y-0 border-r p-3"
+        className="hidden lg:flex lg:w-56 lg:flex-col lg:fixed lg:pt-[var(--header-h)] lg:h-[calc(100dvh-var(--header-h))] lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:p-3"
         style={{ backgroundColor: "var(--card)", borderColor: "var(--border)" }}
       >
         <p
@@ -205,7 +246,7 @@ function ShellContent({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main content - scrollable area with bottom padding for fixed nav */}
-      <main className="flex-1 p-4 sm:p-6 max-w-5xl w-full mx-auto overflow-y-auto pb-20">
+      <main className="flex-1 p-4 sm:p-6 max-w-5xl w-full mx-auto overflow-y-auto pb-20" style={{ paddingTop: "var(--header-h)" }}>
         {children}
       </main>
       
