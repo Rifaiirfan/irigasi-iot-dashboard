@@ -51,8 +51,8 @@ export async function GET() {
     console.log(`  schedule_days=${JSON.stringify(device.schedule_days)}, includes_weekday=${device.schedule_days.includes(currentWeekday)}`);
     
     if (!device.schedule_days.includes(currentWeekday)) { console.log(`  skip: wrong weekday`); continue; }
-    // Trigger within 1 minute of scheduled time (cron runs every minute at :00 seconds)
-    if (Math.abs(deviceMinutes - slotMinutes) > 1) { console.log(`  skip: time diff > 1 min`); continue; }
+    // Trigger within 3 minutes of scheduled time to account for cron timing variance
+    if (Math.abs(deviceMinutes - slotMinutes) > 2) { console.log(`  skip: time diff > 2 min`); continue; }
     
     // Skip online check for testing
     // const lastSeen = device.last_seen_at ? new Date(device.last_seen_at).getTime() : 0;
