@@ -44,7 +44,7 @@ export function DeviceCard({
 
   // Target default dari perangkat; pengguna bisa override sebelum membuka valve.
   const defaultTarget = String(
-    device.base_target_liter || device.last_target_liter || 2
+    device.base_target_liter ?? device.last_target_liter ?? 2
   );
   const [targetOverride, setTargetOverride] = useState<string | null>(null);
   const targetInput = targetOverride ?? defaultTarget;
