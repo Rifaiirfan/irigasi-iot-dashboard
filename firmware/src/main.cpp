@@ -88,8 +88,12 @@ void startSessionWithPump(float targetLiter, const String &sessionId = "") {
   // Catatan: delay ini aman karena tidak ada komunikasi kritis dalam 2 detik
   delay(2000);
   if (valveOpen) {
+    // Beri jendela NO_FLOW_TIMEOUT penuh sejak pompa menyala (bukan saat valve baru dibuka)
+    portENTER_CRITICAL(&pulseMux);
+    lastPulseTimeMs = millis();
+    portEXIT_CRITICAL(&pulseMux);
     setPump(true);
-    Serial.printf("[START] POMPA DITNYALKAN setelah valve terbuka. Target: %.2f L\n", targetLiter);
+    Serial.printf("[START] POMPA DINYALAKAN setelah valve terbuka. Target: %.2f L\n", targetLiter);
   }
 }
 

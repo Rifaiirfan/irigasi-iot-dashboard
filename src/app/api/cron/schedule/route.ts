@@ -44,53 +44,87 @@ export async function GET() {
   const triggered: string[] = [];
   
   for (const device of (devices ?? []) as Device[]) {
+    const [hh, mm] = (device.schedule_time ?? "").split(":").map(Number);
+    if (!Number.isFinite(hh) || !Number.isFinite(mm)) {
+      console.log(`  SKIP: invalid schedule_time for ${device.id}`);
+      continue;
+    }
+
     const slotMinutes = currentHours * 60 + currentMinutes;
-    const deviceMinutes = parseInt(device.schedule_time.split(":")[0]) * 60 + parseInt(device.schedule_time.split(":")[1]);
-    
-    console.log(`Checking device ${device.id}:`);
-    console.log(`  schedule_time=${device.schedule_time}, deviceMinutes=${deviceMinutes}, slotMinutes=${slotMinutes}, diff=${Math.abs(deviceMinutes - slotMinutes)}`);
-    console.log(`  schedule_days=${JSON.stringify(device.schedule_days)}, includes_weekday=${device.schedule_days.includes(currentWeekday)}`);
-    console.log(`  Checking weekday match: ${currentWeekday} in [${device.schedule_days.join(',')}]`);
-    
-    if (!device.schedule_days.includes(currentWeekday)) { console.log(`  SKIP: wrong weekday`); continue; }
-    // Trigger within 3 minutes of scheduled time to account for cron timing variance
-    if (Math.abs(deviceMinutes - slotMinutes) > 2) { console.log(`  SKIP: time diff > 2 min (${Math.abs(deviceMinutes - slotMinutes)})`); continue; }
-    
-    // Skip online check for testing
-    // const lastSeen = device.last_seen_at ? new Date(device.last_seen_at).getTime() : 0;
-    // const isOnline = Date.now() - lastSeen < 90_000;
-    // 
-    // if (!isOnline) {
-    //   console.log(`Device ${device.id} offline, skip`);
-    //   continue;
-    // }
-    
-    const { data: pending, error: pendingErr } = await admin
+    const deviceMinutes = hh * 60 + mm;
+    // Hanya picu saat tepat di menit jadwal atau maks 2 menit setelahnya (tidak sebelum jadwal).
+    const diffMinutes = (slotMinutes - deviceMinutes + 1440) % 1440;
+    const wrappedMidnight = slotMinutes < deviceMinutes;
+    const checkWeekday = wrappedMidnight
+      ? currentWeekday === 1
+        ? 7
+        : currentWeekday - 1
+      : currentWeekday;
+
+    console.log(
+      `Checking device ${device.id}: schedule=${device.schedule_time}, diff=${diffMinutes}m, weekday=${checkWeekday} in [${device.schedule_days.join(",")}]`
+    );
+
+    if (!device.schedule_days.includes(checkWeekday)) {
+      console.log(`  SKIP: wrong weekday`);
+      continue;
+    }
+    if (diffMinutes > 2) {
+      console.log(`  SKIP: not in 0..2 min window (${diffMinutes}m)`);
+      continue;
+    }
+
+    const lastSeen = device.last_seen_at
+      ? new Date(device.last_seen_at).getTime()
+      : 0;
+    const isOnline = now.getTime() - lastSeen < 90_000;
+    if (!isOnline) {
+      console.log(`  SKIP: device offline`);
+      continue;
+    }
+
+    const { data: pendingList, error: pendingErr } = await admin
       .from("commands")
       .select("id")
       .eq("device_id", device.id)
       .eq("status", "pending")
-      .maybeSingle();
-    
-    if (pending && !pendingErr) {
-      console.log(`Device ${device.id} already has pending command`);
+      .limit(1);
+
+    if (pendingErr || (pendingList && pendingList.length > 0)) {
+      console.log(`  SKIP: pending command exists or query error`, pendingErr);
       continue;
     }
-    
-    const { error: insertErr } = await admin
+
+    // Cegah double-trigger dalam jendela toleransi 0..2 menit setelah ESP32 mengambil command (status -> sent)
+    const fiveMinAgo = new Date(now.getTime() - 5 * 60 * 1000).toISOString();
+    const { data: recentList, error: recentErr } = await admin
       .from("commands")
-      .insert({
-        device_id: device.id,
-        action: device.include_pump ? "open_with_pump" : "open",
-        target_liter: device.base_target_liter,
-        status: "pending",
-        created_by: "schedule-cron",
-      });
-    
+      .select("id")
+      .eq("device_id", device.id)
+      .is("created_by", null)
+      .in("action", ["open", "open_with_pump"])
+      .gte("created_at", fiveMinAgo)
+      .limit(1);
+
+    if (recentErr || (recentList && recentList.length > 0)) {
+      console.log(`  SKIP: already triggered by cron recently`, recentErr);
+      continue;
+    }
+
+    const action = device.include_pump !== false ? "open_with_pump" : "open";
+    const { error: insertErr } = await admin.from("commands").insert({
+      device_id: device.id,
+      action,
+      target_liter: device.base_target_liter,
+      status: "pending",
+      created_by: null,
+    });
+
     if (insertErr) {
       console.error(`Error creating command for ${device.id}:`, insertErr);
     } else {
-      const actionName = device.include_pump ? "Buka valve + pompa" : "Buka valve";
+      const actionName =
+        action === "open_with_pump" ? "Buka valve + pompa" : "Buka valve";
       console.log(`Triggered: ${device.id} -> ${actionName}`);
       triggered.push(device.id);
     }
