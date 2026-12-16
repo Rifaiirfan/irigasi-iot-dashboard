@@ -47,13 +47,14 @@ export async function GET() {
     if (!device.schedule_days.includes(currentWeekday)) continue;
     if (Math.abs(deviceMinutes - slotMinutes) > 1) continue;
     
-    const lastSeen = device.last_seen_at ? new Date(device.last_seen_at).getTime() : 0;
-    const isOnline = Date.now() - lastSeen < 90_000;
-    
-    if (!isOnline) {
-      console.log(`Device ${device.id} offline, skip`);
-      continue;
-    }
+    // Skip online check for testing
+    // const lastSeen = device.last_seen_at ? new Date(device.last_seen_at).getTime() : 0;
+    // const isOnline = Date.now() - lastSeen < 90_000;
+    // 
+    // if (!isOnline) {
+    //   console.log(`Device ${device.id} offline, skip`);
+    //   continue;
+    // }
     
     const { data: pending, error: pendingErr } = await admin
       .from("commands")
