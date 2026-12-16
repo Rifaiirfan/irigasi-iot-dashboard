@@ -100,7 +100,6 @@ Buka http://localhost:3000. Salin `.env.example` menjadi `.env.local` lalu isi:
 dashboard/            # repo utama (Next.js + firmware)
 ├── src/              # aplikasi Next.js (app router, components, lib)
 ├── supabase/         # schema & migrasi database
-├── migrations/       # skrip migrasi data manual
 └── firmware/         # firmware ESP32 (PlatformIO)
     ├── include/config.h
     └── src/main.cpp
@@ -164,6 +163,9 @@ Jalankan berurutan di Supabase SQL Editor:
 3. `supabase/migrations/003_parallel_mode.sql` — kolom mode eksekusi & tabel
    `plant_session_logs`
 4. `supabase/migrations/004_timeout_default_30.sql` — default timeout 30 menit
+5. `supabase/migrations/005_remove_schedule_data.sql` — bersihkan data jadwal
+   otomatis (menerima status `cancelled` pada `irrigation_plans`, reset
+   `schedule_enabled`/`compensation_enabled` ke `false`)
 
 RLS: user login hanya bisa `SELECT`; semua penulisan lewat service role (admin client).
 
