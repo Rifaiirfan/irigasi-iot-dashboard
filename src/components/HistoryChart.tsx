@@ -109,11 +109,8 @@ export function HistoryChart({
                 key={val}
                 type="button"
                 onClick={() => setLimit(val)}
-                className="min-h-[32px] rounded-md px-2.5 text-xs font-medium tabular-nums transition-opacity cursor-pointer"
-                style={{
-                  backgroundColor: active ? "var(--card)" : "transparent",
-                  color: active ? "var(--text)" : "var(--text-muted)",
-                }}
+                aria-pressed={active}
+                className="btn btn-segment min-h-[32px] rounded-md px-2.5 text-xs font-medium tabular-nums focus:outline-none"
               >
                 {val} titik
               </button>

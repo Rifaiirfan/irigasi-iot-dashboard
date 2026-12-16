@@ -259,8 +259,8 @@ export function DeviceCard({
           <button
             type="button"
             disabled
-            className="flex-1 min-h-[44px] px-3 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2"
-            style={{ backgroundColor: "#9ca3af", color: "#FFFFFF" }}
+            className="btn flex-1 min-h-[44px] px-3 rounded-lg font-medium focus:outline-none"
+            style={{ backgroundColor: "var(--border)", color: "var(--text-muted)" }}
           >
             Perangkat offline
           </button>
@@ -268,8 +268,7 @@ export function DeviceCard({
           <button
             type="button"
             onClick={onCloseValve}
-            className="flex-1 min-h-[44px] px-3 rounded-lg font-medium transition-colors focus:outline-none focus:ring-2"
-            style={{ backgroundColor: "#dc2626", color: "#FFFFFF" }}
+            className="btn btn-danger btn-lift flex-1 min-h-[44px] px-3 rounded-lg font-medium focus:outline-none"
           >
             Tutup Valve
           </button>
@@ -278,8 +277,7 @@ export function DeviceCard({
             type="button"
             onClick={() => onOpenValve(targetValid ? parsedTarget : undefined)}
             disabled={!targetValid}
-            className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-3 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2"
-            style={{ backgroundColor: "#22c55e", color: "#FFFFFF" }}
+            className="btn btn-success btn-lift flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-3 rounded-lg font-medium focus:outline-none"
           >
             <Play className="h-4 w-4" />
             Buka Valve

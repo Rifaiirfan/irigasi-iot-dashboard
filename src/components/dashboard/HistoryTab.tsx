@@ -142,14 +142,16 @@ export function HistoryTab() {
                   type="button"
                   onClick={() => setSelectedDeviceId(device.id)}
                   aria-pressed={active}
-                  className="min-h-[44px] rounded-lg border px-3 text-sm font-medium transition-colors focus:outline-none focus:ring-2"
-                  style={{
-                    backgroundColor: active
-                      ? "var(--primary-soft)"
-                      : "var(--bg-subtle)",
-                    borderColor: active ? "var(--primary)" : "var(--border)",
-                    color: active ? "var(--primary)" : "var(--text)",
-                  }}
+                  className="btn btn-subtle min-h-[44px] rounded-lg px-3 text-sm font-medium focus:outline-none"
+                  style={
+                    active
+                      ? {
+                          backgroundColor: "var(--primary-soft)",
+                          borderColor: "var(--primary)",
+                          color: "var(--primary)",
+                        }
+                      : undefined
+                  }
                 >
                   {device.name}
                 </button>

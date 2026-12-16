@@ -36,12 +36,16 @@ export function ScheduleActions({
               onClick={onTogglePreview}
               disabled={saving}
               aria-expanded={previewOpen}
-              className="flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-lg border font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2"
-              style={{
-                borderColor: "var(--border)",
-                backgroundColor: previewOpen ? "var(--water-soft)" : "var(--card)",
-                color: "var(--text)",
-              }}
+              className="btn btn-outline btn-quiet flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-lg font-medium focus:outline-none"
+              style={
+                previewOpen
+                  ? {
+                      backgroundColor: "var(--water-soft)",
+                      borderColor: "var(--water)",
+                      color: "var(--water)",
+                    }
+                  : undefined
+              }
             >
               <Eye className="h-4 w-4" />
               {previewOpen ? "Tutup Pratinjau" : "Pratinjau Target"}
@@ -51,11 +55,7 @@ export function ScheduleActions({
               type="button"
               onClick={onSave}
               disabled={saving || !canSave}
-              className="flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2"
-              style={{
-                backgroundColor: saving ? "#9ca3af" : "var(--primary)",
-                color: "var(--primary-fg)",
-              }}
+              className="btn btn-primary btn-lift flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-lg font-medium focus:outline-none"
             >
               <Save className="h-4 w-4" />
               {saving ? "Menyimpan..." : "Simpan Jadwal"}

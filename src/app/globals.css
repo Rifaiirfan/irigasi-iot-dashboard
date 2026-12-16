@@ -17,6 +17,9 @@
   --danger: #B3261E;
   --danger-fg: #FFFFFF;
   --danger-soft: #FDECEC;
+  --success: #16A34A;
+  --success-fg: #FFFFFF;
+  --success-soft: #E8F6EC;
 }
 
 [data-theme="dark"] {
@@ -36,6 +39,9 @@
   --danger: #E25B53;
   --danger-fg: #FFFFFF;
   --danger-soft: #361E1E;
+  --success: #3FA968;
+  --success-fg: #FFFFFF;
+  --success-soft: #1B2E21;
 }
 
 body {
@@ -56,6 +62,173 @@ h1, h2, h3, .font-display {
 *:focus-visible {
   outline: 2px solid var(--water);
   outline-offset: 2px;
+}
+
+/* ============================================================================
+   Sistem tombol interaktif
+   .btn         : dasar (transisi, press, lift, ripple)
+   .btn-lift    : tambahan angkat saat hover (untuk tombol utama)
+   .btn-quiet   : tanpa lift, hanya umpan balik tekan (untuk tombol kecil/ikon)
+   ============================================================================ */
+
+.btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  transition:
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    opacity 180ms ease;
+}
+
+/* Ripple: muncul dari tengah saat ditekan (CSS-only, tanpa JS) */
+.btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(circle at center, currentColor 0%, transparent 70%);
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 320ms ease, transform 320ms ease;
+  pointer-events: none;
+}
+
+.btn:active:not(:disabled)::after {
+  opacity: 0.18;
+  transform: scale(1.6);
+  transition-duration: 90ms;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.97);
+}
+
+.btn-lift:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.35);
+}
+
+.btn-lift:active:not(:disabled) {
+  transform: translateY(1px) scale(0.97);
+  box-shadow: 0 1px 3px -1px rgba(0, 0, 0, 0.3);
+}
+
+.btn-quiet:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
+  box-shadow: none;
+}
+
+.btn:disabled::after {
+  display: none;
+}
+
+/* Varian warna — didefinisikan di CSS agar :hover bisa bekerja
+   (inline style tidak bisa mengekspresikan :hover). */
+.btn-primary {
+  background-color: var(--primary);
+  color: var(--primary-fg);
+  border: 1px solid transparent;
+}
+.btn-primary:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--primary) 86%, #ffffff);
+}
+
+.btn-success {
+  background-color: var(--success);
+  color: var(--success-fg);
+  border: 1px solid transparent;
+}
+.btn-success:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--success) 86%, #ffffff);
+}
+
+.btn-danger {
+  background-color: var(--danger);
+  color: var(--danger-fg);
+  border: 1px solid transparent;
+}
+.btn-danger:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--danger) 86%, #ffffff);
+}
+
+.btn-outline {
+  background-color: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.btn-outline:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+  border-color: var(--text-muted);
+}
+
+.btn-ghost {
+  background-color: transparent;
+  color: var(--text-muted);
+  border: 1px solid transparent;
+}
+.btn-ghost:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+  color: var(--text);
+}
+
+.btn-subtle {
+  background-color: var(--bg-subtle);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.btn-subtle:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--bg-subtle) 80%, var(--text) 8%);
+}
+
+/* Varian aktif (aria-pressed="true") */
+.btn[aria-pressed="true"].btn-toggle {
+  background-color: var(--primary);
+  color: var(--primary-fg);
+  border-color: var(--primary);
+}
+
+/* Tombol segmen (pill) */
+.btn-segment {
+  background-color: transparent;
+  color: var(--text-muted);
+  border: 1px solid transparent;
+}
+.btn-segment:hover:not(:disabled) {
+  color: var(--text);
+  background-color: color-mix(in srgb, var(--card) 60%, transparent);
+}
+.btn-segment[aria-pressed="true"] {
+  background-color: var(--card);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .btn::after {
+    transition-duration: 1ms;
+  }
+  .btn:hover:not(:disabled),
+  .btn:active:not(:disabled),
+  .btn-lift:hover:not(:disabled),
+  .btn-lift:active:not(:disabled) {
+    transform: none;
+  }
 }
 
 @keyframes onlinePulse {

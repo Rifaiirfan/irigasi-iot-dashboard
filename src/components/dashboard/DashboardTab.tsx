@@ -121,7 +121,7 @@ export function DashboardTab() {
           <button
             type="button"
             onClick={clearCommandError}
-            className="min-h-[44px] px-2 underline"
+            className="btn btn-ghost rounded-md px-3 min-h-[36px] text-sm font-medium underline focus:outline-none"
           >
             Tutup
           </button>
@@ -146,7 +146,7 @@ export function DashboardTab() {
           <button
             type="button"
             onClick={clearNotice}
-            className="min-h-[44px] px-2 underline"
+            className="btn btn-ghost rounded-md px-3 min-h-[36px] text-sm font-medium underline focus:outline-none"
           >
             Tutup
           </button>

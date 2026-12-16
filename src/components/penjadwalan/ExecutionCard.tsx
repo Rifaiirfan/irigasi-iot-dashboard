@@ -43,16 +43,11 @@ export function ExecutionCard({
                 type="button"
                 onClick={() => onChange({ execution_mode: mode })}
                 aria-pressed={executionMode === mode}
-                className="min-h-[44px] px-4 rounded-lg border text-sm font-medium capitalize transition-colors"
-                style={{
-                  backgroundColor:
-                    executionMode === mode ? "var(--primary)" : "var(--card)",
-                  borderColor: "var(--border)",
-                  color:
-                    executionMode === mode
-                      ? "var(--primary-fg)"
-                      : "var(--text)",
-                }}
+                className={`btn min-h-[44px] px-4 rounded-lg text-sm font-medium capitalize focus:outline-none ${
+                  executionMode === mode
+                    ? "btn-primary btn-lift"
+                    : "btn-subtle btn-quiet"
+                }`}
               >
                 {mode}
               </button>

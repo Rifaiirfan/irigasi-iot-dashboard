@@ -76,7 +76,7 @@ export function TargetTableCard({
                   style={{ borderColor: "var(--border)" }}
                 >
                   <td className="px-3 py-2">
-                    <label className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center cursor-pointer">
+                    <label className="btn btn-quiet inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg cursor-pointer">
                       <input
                         type="checkbox"
                         checked={draft.schedule_enabled}
@@ -86,7 +86,7 @@ export function TargetTableCard({
                           })
                         }
                         aria-label={`Ikut jadwal ${device.name}`}
-                        className="h-5 w-5"
+                        className="h-5 w-5 accent-[var(--primary)] cursor-pointer"
                       />
                     </label>
                   </td>

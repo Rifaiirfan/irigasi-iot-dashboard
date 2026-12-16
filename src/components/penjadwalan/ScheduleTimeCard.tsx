@@ -1,6 +1,7 @@
 "use client";
 
 import { SCHEDULE_DAY_OPTIONS, isValidScheduleTime } from "@/lib/schedule";
+import { Switch } from "../ui/Switch";
 
 interface ScheduleTimeCardProps {
   enabled: boolean;
@@ -34,29 +35,12 @@ export function ScheduleTimeCard({
       <div className="flex flex-wrap items-center justify-between mb-4 gap-3">
         <h3 className="font-medium text-base">Waktu & Hari</h3>
 
-        <button
-          type="button"
-          role="switch"
-          aria-checked={enabled}
-          aria-label="Aktifkan jadwal otomatis"
-          onClick={onToggleEnabled}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg px-1 focus:outline-none focus:ring-2"
-        >
-          <span className="text-sm" style={{ color: "var(--text-muted)" }}>
-            Aktifkan jadwal otomatis
-          </span>
-          <span
-            aria-hidden="true"
-            className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
-            style={{ backgroundColor: enabled ? "var(--primary)" : "#d1d5db" }}
-          >
-            <span
-              className={`absolute left-1 h-4 w-4 rounded-full bg-white transition-transform ${
-                enabled ? "translate-x-5" : ""
-              }`}
-            />
-          </span>
-        </button>
+        <Switch
+          checked={enabled}
+          onChange={onToggleEnabled}
+          ariaLabel="Aktifkan jadwal otomatis"
+          label="Aktifkan jadwal otomatis"
+        />
       </div>
 
       {/* Jam */}
@@ -98,11 +82,9 @@ export function ScheduleTimeCard({
                 onClick={() => toggleDay(day.value)}
                 aria-pressed={active}
                 title={day.label}
-                className="min-h-[44px] rounded-lg text-xs font-medium transition-colors focus:outline-none focus:ring-2"
-                style={{
-                  backgroundColor: active ? "var(--primary)" : "var(--bg-subtle)",
-                  color: active ? "var(--primary-fg)" : "var(--text)",
-                }}
+                className={`btn min-h-[44px] rounded-lg text-xs font-medium focus:outline-none ${
+                  active ? "btn-primary btn-lift" : "btn-subtle btn-quiet"
+                }`}
               >
                 {day.short}
               </button>

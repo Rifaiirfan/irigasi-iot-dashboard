@@ -148,13 +148,10 @@ export default function LoginPage() {
           <motion.button
             type="submit"
             disabled={loading}
-            whileTap={prefersReduced ? undefined : { scale: 0.98 }}
+            whileTap={prefersReduced ? undefined : { scale: 0.97 }}
+            whileHover={prefersReduced ? undefined : { y: -1 }}
             transition={{ duration: MOTION_DURATION.micro }}
-            className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg text-sm font-semibold disabled:opacity-60 cursor-pointer"
-            style={{
-              backgroundColor: "var(--primary)",
-              color: "var(--primary-fg)",
-            }}
+            className="btn btn-primary btn-lift w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg text-sm font-semibold focus:outline-none"
           >
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
             {loading ? "Memproses..." : "Masuk"}

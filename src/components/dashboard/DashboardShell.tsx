@@ -25,10 +25,8 @@ import { applyTheme, setTheme, useTheme } from "@/lib/theme";
 import { isDeviceOnline } from "@/lib/device";
 import { formatWibDateTime } from "@/lib/format";
 import type { AlertType } from "@/lib/types";
+import { MOTION_DURATION, MOTION_EASE_OUT } from "@/lib/design-tokens";
 import { DashboardProvider, useDashboard } from "./DashboardContext";
-
-const MOTION_DURATION = { transition: 0.15, animation: 0.3 };
-const MOTION_EASE_OUT = [0.34, 1, 0.64, 1] as const;
 
 const ALERT_TYPE_LABEL: Record<AlertType, string> = {
   offline_at_schedule: "Perangkat offline saat jadwal",
@@ -125,7 +123,7 @@ function ShellContent({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border cursor-pointer"
+              className="lg:hidden btn btn-quiet min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border focus:outline-none"
               style={{
                 backgroundColor: "var(--water-soft)",
                 borderColor: "var(--border)",
@@ -200,7 +198,7 @@ function ShellContent({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={() => setSidebarOpen(false)}
                   aria-label="Tutup menu"
-                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg"
+                  className="btn btn-quiet min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg"
                   style={{ color: "var(--text-muted)" }}
                 >
                   <X className="h-4 w-4" />
@@ -330,22 +328,34 @@ function ThemeToggle() {
     <motion.button
       type="button"
       onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-      whileTap={{ scale: 0.98 }}
+      whileTap={{ scale: 0.94 }}
+      transition={{ duration: MOTION_DURATION.micro }}
       aria-label={
         theme === "light" ? "Aktifkan mode gelap" : "Aktifkan mode terang"
       }
-      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border cursor-pointer"
+      className="btn btn-quiet min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border focus:outline-none"
       style={{
         borderColor: "var(--border)",
         backgroundColor: "var(--card)",
         color: "var(--text)",
       }}
     >
-      {theme === "light" ? (
-        <Moon className="h-4 w-4" />
-      ) : (
-        <Sun className="h-4 w-4" />
-      )}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={theme}
+          initial={{ rotate: -90, opacity: 0, scale: 0.6 }}
+          animate={{ rotate: 0, opacity: 1, scale: 1 }}
+          exit={{ rotate: 90, opacity: 0, scale: 0.6 }}
+          transition={{ duration: MOTION_DURATION.micro }}
+          className="inline-flex"
+        >
+          {theme === "light" ? (
+            <Moon className="h-4 w-4" />
+          ) : (
+            <Sun className="h-4 w-4" />
+          )}
+        </motion.span>
+      </AnimatePresence>
     </motion.button>
   );
 }
@@ -357,9 +367,12 @@ function RefreshButton() {
     <motion.button
       type="button"
       onClick={() => void refreshData()}
-      whileTap={{ scale: 0.98 }}
+      whileTap={{ scale: 0.94 }}
+      transition={{ duration: MOTION_DURATION.micro }}
+      disabled={refreshing}
       aria-label="Muat ulang data"
-      className="min-h-[44px] min-w-[44px] sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-lg border text-xs font-medium cursor-pointer"
+      aria-busy={refreshing || undefined}
+      className="btn btn-quiet min-h-[44px] min-w-[44px] sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-lg border text-xs font-medium focus:outline-none"
       style={{
         borderColor: "var(--border)",
         backgroundColor: "var(--card)",
@@ -367,7 +380,7 @@ function RefreshButton() {
       }}
     >
       <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
-      <span className="hidden sm:inline">Muat Ulang</span>
+      <span className="hidden sm:inline">{refreshing ? "Memuat..." : "Muat Ulang"}</span>
     </motion.button>
   );
 }
@@ -429,9 +442,11 @@ function NotificationButton() {
       <motion.button
         type="button"
         onClick={() => setNotifOpen(!notifOpen)}
+        whileTap={{ scale: 0.94 }}
+        transition={{ duration: MOTION_DURATION.micro }}
         aria-label="Notifikasi"
         aria-expanded={notifOpen}
-        className="relative min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border cursor-pointer"
+        className="btn btn-quiet relative min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border focus:outline-none"
         style={{
           borderColor: "var(--border)",
           backgroundColor: "var(--card)",
@@ -469,8 +484,7 @@ function NotificationButton() {
                   <button
                     type="button"
                     onClick={() => void acknowledgeAlert()}
-                    className="text-[11px] font-medium underline cursor-pointer"
-                    style={{ color: "var(--text-muted)" }}
+                    className="btn btn-ghost rounded-md px-2 min-h-[32px] text-[11px] font-medium underline focus:outline-none"
                   >
                     Tandai semua
                   </button>
@@ -479,7 +493,7 @@ function NotificationButton() {
                   type="button"
                   onClick={() => setNotifOpen(false)}
                   aria-label="Tutup panel notifikasi"
-                  className="p-1 cursor-pointer"
+                  className="btn btn-quiet rounded-md p-1.5 min-h-[32px] min-w-[32px] inline-flex items-center justify-center focus:outline-none"
                   style={{ color: "var(--text-muted)" }}
                 >
                   <X className="h-4 w-4" />
@@ -519,8 +533,7 @@ function NotificationButton() {
                       <button
                         type="button"
                         onClick={() => void acknowledgeAlert(item.alertId)}
-                        className="mt-1 text-[11px] font-medium underline cursor-pointer"
-                        style={{ color: "var(--text-muted)" }}
+                        className="btn btn-ghost mt-1 rounded-md px-2 min-h-[32px] text-[11px] font-medium underline focus:outline-none"
                       >
                         Tandai dibaca
                       </button>
@@ -550,13 +563,10 @@ function LogoutButton() {
     <motion.button
       type="button"
       onClick={handleLogout}
+      whileTap={{ scale: 0.94 }}
+      transition={{ duration: MOTION_DURATION.micro }}
       aria-label="Keluar"
-      className="relative min-h-[44px] min-w-[44px] sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold cursor-pointer"
-      style={{
-        borderColor: "var(--border)",
-        backgroundColor: "var(--bg-subtle)",
-        color: "var(--text)",
-      }}
+      className="btn btn-subtle relative min-h-[44px] min-w-[44px] sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-lg text-xs font-semibold focus:outline-none"
     >
       <LogOut className="h-4 w-4" />
       <span className="hidden sm:inline">Keluar</span>

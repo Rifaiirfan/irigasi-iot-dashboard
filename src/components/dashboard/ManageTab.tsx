@@ -266,11 +266,7 @@ export function ManageTab() {
           <button
             type="submit"
             disabled={savingDevice}
-            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-semibold disabled:opacity-60 cursor-pointer"
-            style={{
-              backgroundColor: "var(--primary)",
-              color: "var(--primary-fg)",
-            }}
+            className="btn btn-primary btn-lift min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-semibold focus:outline-none"
           >
             <Plus className="h-4 w-4" />
             {savingDevice ? "Menyimpan..." : "Tambah"}
@@ -319,12 +315,7 @@ export function ManageTab() {
                 <button
                   type="button"
                   onClick={() => startEditDevice(device)}
-                  className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-medium cursor-pointer"
-                  style={{
-                    backgroundColor: "var(--card)",
-                    borderColor: "var(--border)",
-                    color: "var(--text)",
-                  }}
+                  className="btn btn-outline btn-quiet min-h-[44px] inline-flex items-center gap-1.5 rounded-lg px-3 text-xs font-medium focus:outline-none"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                   Edit
@@ -333,7 +324,7 @@ export function ManageTab() {
                   type="button"
                   disabled={savingDevice}
                   onClick={() => handleDeleteDevice(device)}
-                  className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-medium disabled:opacity-60 cursor-pointer"
+                  className="btn btn-quiet min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-medium focus:outline-none"
                   style={{
                     backgroundColor: "var(--danger-soft)",
                     borderColor: "var(--danger)",
@@ -408,23 +399,14 @@ export function ManageTab() {
               <button
                 type="submit"
                 disabled={savingDevice}
-                className="min-h-[44px] rounded-lg px-4 text-xs font-semibold cursor-pointer disabled:opacity-60"
-                style={{
-                  backgroundColor: "var(--primary)",
-                  color: "var(--primary-fg)",
-                }}
+                className="btn btn-primary btn-lift min-h-[44px] rounded-lg px-4 text-xs font-semibold focus:outline-none"
               >
                 Simpan
               </button>
               <button
                 type="button"
                 onClick={() => setEditingDevice(null)}
-                className="min-h-[44px] rounded-lg border px-4 text-xs font-medium cursor-pointer"
-                style={{
-                  backgroundColor: "var(--card)",
-                  borderColor: "var(--border)",
-                  color: "var(--text)",
-                }}
+                className="btn btn-outline btn-quiet min-h-[44px] rounded-lg px-4 text-xs font-medium focus:outline-none"
               >
                 Batal
               </button>

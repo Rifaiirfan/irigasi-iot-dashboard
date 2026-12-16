@@ -42,12 +42,9 @@ export function DashboardHeader({
           onClick={onStopAll}
           disabled={!anyValveOpen || sending}
           aria-label="Stop semua valve"
-          className="min-h-[44px] min-w-[44px] px-4 rounded-lg border font-medium transition-colors disabled:cursor-not-allowed focus:outline-none focus:ring-2"
-          style={{
-            backgroundColor: anyValveOpen ? "#dc2626" : "var(--border)",
-            color: anyValveOpen ? "#FFFFFF" : "var(--text-muted)",
-            borderColor: anyValveOpen ? "#dc2626" : "var(--border)",
-          }}
+          className={`min-h-[44px] min-w-[44px] px-4 rounded-lg font-medium focus:outline-none ${
+            anyValveOpen ? "btn btn-danger btn-lift" : "btn btn-subtle"
+          }`}
         >
           {sending
             ? "Mengirim..."
