@@ -205,7 +205,7 @@ function ShellContent({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main content */}
-      <main className="flex-1 p-4 sm:p-6 pb-24 lg:pb-6 max-w-5xl w-full mx-auto">
+      <main className="flex-1 px-4 pt-4 sm:px-6 sm:pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-6 max-w-5xl w-full mx-auto">
         {children}
       </main>
 
@@ -223,7 +223,7 @@ function ShellContent({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className="relative flex-1 min-h-[56px] flex flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium"
+                className="relative flex-1 min-h-[56px] flex flex-col items-center justify-center gap-1 px-1 text-[10px] sm:text-[11px] font-medium"
                 style={{
                   color: active ? "var(--primary)" : "var(--text-muted)",
                   paddingBottom: "env(safe-area-inset-bottom)",
