@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "src/app/api/cron/schedule/route.ts": {
+      "runtime": "nodejs26.x",
+      "maxDuration": 30,
+      "experimentalTriggers": [
+        { "type": "schedule/v1beta" }
+      ]
+    }
+  },
+  "schedules": [
+    {
+      "name": "irrigation-schedule-runner",
+      "schedule": "* * * * *",
+      "timezone": "Asia/Jakarta",
+      "function": "src/app/api/cron/schedule"
+    }
+  ]
+}
