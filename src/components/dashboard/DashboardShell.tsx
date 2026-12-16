@@ -112,7 +112,7 @@ function ShellContent({ children }: { children: React.ReactNode }) {
   }, [theme]);
 
   return (
-  <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] grid lg:grid-cols-[var(--sidebar-w)_1fr]">
+  <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
     {/* Topbar - header with dynamic height reference */}
     <header
       ref={headerRef}
@@ -250,7 +250,7 @@ function ShellContent({ children }: { children: React.ReactNode }) {
 
     {/* Main content */}
     <main
-      className="flex-1 overflow-y-auto pb-20 lg:pb-0 lg:col-start-2 lg:pt-[var(--header-h)]"
+      className="flex-1 overflow-y-auto pb-20 lg:pb-0 lg:ml-[var(--sidebar-w)] lg:pt-[var(--header-h)]"
       style={{ padding: "0.75rem" }}
     >
       <div className="max-w-[1200px] mx-auto" style={{ overflow: "hidden" }}>
