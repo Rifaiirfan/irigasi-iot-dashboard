@@ -45,6 +45,7 @@ export async function GET() {
     const deviceMinutes = parseInt(device.schedule_time.split(":")[0]) * 60 + parseInt(device.schedule_time.split(":")[1]);
     
     if (!device.schedule_days.includes(currentWeekday)) continue;
+    // Trigger within 1 minute of scheduled time (cron runs every minute at :00 seconds)
     if (Math.abs(deviceMinutes - slotMinutes) > 1) continue;
     
     // Skip online check for testing
