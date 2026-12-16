@@ -15,8 +15,41 @@ export async function GET() {
 
   const admin = createAdminClient();
 
-  const [devicesRes, sessionsRes, readingsRes, alertsRes] = await Promise.all([
-    admin.from("devices").select("*").order("id", { ascending: true }),
+  // Query devices
+  const { data: devicesData, error: devicesError } = await admin
+    .from("devices")
+    .select("*")
+    .order("id", { ascending: true });
+
+  const devices = (devicesData ?? []) as Device[];
+
+  // Query latest pending commands for each device (status = pending)
+  const { data: pendingCommands, error: pendingError } = await admin
+    .from("commands")
+    .select("device_id, action, created_at")
+    .eq("status", "pending")
+    .order("created_at", { ascending: false });
+
+  // Build map of device_id -> pending command action
+  const pendingMap = new Map<string, string>();
+  if (pendingCommands) {
+    for (const cmd of pendingCommands) {
+      if (!pendingMap.has(cmd.device_id)) {
+        pendingMap.set(cmd.device_id, cmd.action as "open" | "stop");
+      }
+    }
+  }
+
+  // Attach pending command info to devices
+  const devicesWithPending: Device[] = devices.map(d => ({
+    ...d,
+    pending_command: pendingMap.get(d.id) ?? null,
+    pending_command_created_at: pendingMap.get(d.id) 
+      ? pendingCommands?.find(c => c.device_id === d.id)?.created_at 
+      : null,
+  }));
+
+  const [sessionsRes, readingsRes, alertsRes] = await Promise.all([
     admin
       .from("sessions")
       .select("*")
@@ -35,17 +68,15 @@ export async function GET() {
       .limit(50),
   ]);
 
-  if (devicesRes.error || sessionsRes.error || readingsRes.error || alertsRes.error) {
+  if (devicesError || sessionsRes.error || readingsRes.error || alertsRes.error) {
     return NextResponse.json(
       { error: "Failed to load dashboard data" },
       { status: 500 }
     );
   }
 
-  const devices = (devicesRes.data ?? []) as Device[];
-
   return NextResponse.json({
-    devices,
+    devices: devicesWithPending,
     sessions: sessionsRes.data ?? [],
     readings: (readingsRes.data ?? []).reverse(),
     alerts: alertsRes.data ?? [],

@@ -13,6 +13,10 @@ export interface Device {
   last_seen_at: string | null;
   created_at: string;
 
+  // Status perintah terakhir (opsional, diperbarui dari tabel commands)
+  pending_command?: string | null; // action "open" | "stop" yang pending
+  pending_command_created_at?: string | null;
+
   // Pengaturan otomatis (lihat 002_auto_schedule.sql)
   control_mode: ControlMode;
   schedule_enabled: boolean;
