@@ -168,6 +168,9 @@ export function DashboardTab() {
               onOpenValve={(targetLiter) =>
                 sendCommand(device.id, "open", targetLiter)
               }
+              onOpenValveWithPump={(targetLiter) =>
+                sendCommand(device.id, "open_with_pump", targetLiter)
+              }
               onCloseValve={() => sendCommand(device.id, "stop")}
               controlMode={device.control_mode}
             />

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion } from "motion/react";
-import { Droplets, AlertCircle, CheckCircle, X, Play } from "lucide-react";
+import { Droplets, AlertCircle, CheckCircle, X, Play, Settings } from "lucide-react";
 import { formatWibClock } from "@/lib/format";
 import { formatRelativeTime } from "@/lib/relative-time";
 import type { Device, Session, Reading, Alert } from "@/lib/types";
@@ -14,6 +14,7 @@ interface DeviceCardProps {
   readings: Reading[];
   alerts: Alert[];
   onOpenValve: (targetLiter?: number) => void;
+  onOpenValveWithPump: (targetLiter?: number) => void;
   onCloseValve: () => void;
   controlMode: "manual" | "auto";
 }
@@ -24,6 +25,7 @@ export function DeviceCard({
   readings,
   alerts,
   onOpenValve,
+  onOpenValveWithPump,
   onCloseValve,
   controlMode,
 }: DeviceCardProps) {
@@ -301,22 +303,34 @@ export function DeviceCard({
             </div>
           </motion.button>
         ) : (
-          <motion.button
-            type="button"
-            onClick={() => onOpenValve(targetValid ? parsedTarget : undefined)}
-            disabled={!targetValid}
-            whileTap={{ scale: 0.97 }}
-            className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-3 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2"
-            style={{ backgroundColor: "#22c55e", color: "#FFFFFF" }}
-          >
-            <motion.div
-              animate={targetValid ? { rotate: [0, -10, 0, 10, 0] } : { rotate: 0 }}
-              transition={{ duration: 0.5 }}
+          // Two buttons: Buka Valve & Buka Valve + Pompa
+          <div className="flex-1 flex flex-col gap-2">
+            <motion.button
+              type="button"
+              onClick={() => onOpenValve(targetValid ? parsedTarget : undefined)}
+              disabled={!targetValid}
+              whileTap={{ scale: 0.97 }}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2"
+              style={{ backgroundColor: "#22c55e", color: "#FFFFFF" }}
             >
               <Play className="h-4 w-4" />
-            </motion.div>
-            <span>Buka Valve</span>
-          </motion.button>
+              <span>Buka Valve</span>
+            </motion.button>
+            <motion.button
+              type="button"
+              onClick={() => onOpenValveWithPump(targetValid ? parsedTarget : undefined)}
+              disabled={!targetValid}
+              whileTap={{ scale: 0.97 }}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2"
+              style={{ backgroundColor: "#0ea5e9", color: "#FFFFFF" }}
+            >
+              <div className="flex items-center justify-center gap-1.5">
+                <Droplets className="h-4 w-4" />
+                <Settings className="h-4 w-4" />
+              </div>
+              <span>Buka Valve + Pompa</span>
+            </motion.button>
+          </div>
         )}
       </div>
     </div>

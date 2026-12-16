@@ -27,7 +27,7 @@ export interface DashboardContextValue {
   sending: boolean;
   sendCommand: (
     deviceId: string,
-    action: "open" | "stop",
+    action: "open" | "stop" | "open_with_pump" | "stop_with_pump",
     targetLiter?: number
   ) => Promise<boolean>;
 }
@@ -128,7 +128,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const sendCommand = useCallback(
     async (
       deviceId: string,
-      action: "open" | "stop",
+      action: "open" | "stop" | "open_with_pump" | "stop_with_pump",
       targetLiterInput?: number
     ): Promise<boolean> => {
       setSending(true);
@@ -144,7 +144,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({
             deviceId,
             action,
-            targetLiter: action === "open" ? targetLiter : undefined,
+            targetLiter: (action === "open" || action === "open_with_pump") ? targetLiter : undefined,
           }),
         });
 
@@ -166,6 +166,8 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         setNotice(
           action === "open"
             ? `Perintah buka valve dikirim ke ${label} (${targetLiter} L).`
+            : action === "open_with_pump"
+            ? `Perintah buka valve + pompa dikirim ke ${label} (${targetLiter} L).`
             : `Perintah stop dikirim ke ${label}.`
         );
         await fetchData();

@@ -48,6 +48,10 @@ String serialBuffer = "";
 bool serverConnected = false;
 bool flowDebug = false;
 unsigned long lastFlowDebugMs = 0;
+
+// Forward declarations
+void startOrUpdateSession(float newTargetLiter, const String &sessionId);
+void stopSession(const char *reason);
 bool ntpRequested = false;
 bool clockLogged = false;
 
