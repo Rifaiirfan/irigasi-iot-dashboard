@@ -204,18 +204,11 @@ function ShellContent({ children }: { children: React.ReactNode }) {
         </nav>
       </aside>
 
-      {/* Main content */}
-      <main className="flex-1 p-4 sm:p-6 max-w-5xl w-full mx-auto">
-        {children}
+      {/* Main content - scrollable area with bottom padding for fixed nav */}
+      <main className="flex-1 p-4 sm:p-6 max-w-5xl w-full mx-auto overflow-y-auto">
+        <div className="pb-16 lg:pb-6">{children}</div>
       </main>
-
-      {/* Ruang aman agar konten terakhir tidak tertutup bottom nav (fixed) */}
-      <div
-        aria-hidden="true"
-        className="h-16 shrink-0 lg:hidden"
-        style={{ marginBottom: "env(safe-area-inset-bottom)" }}
-      />
-
+      
       {/* Bottom tab bar (mobile) */}
       <nav
         aria-label="Navigasi utama"
