@@ -205,9 +205,16 @@ function ShellContent({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main content */}
-      <main className="flex-1 px-4 pt-4 sm:px-6 sm:pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-6 max-w-5xl w-full mx-auto">
+      <main className="flex-1 p-4 sm:p-6 max-w-5xl w-full mx-auto">
         {children}
       </main>
+
+      {/* Ruang aman agar konten terakhir tidak tertutup bottom nav (fixed) */}
+      <div
+        aria-hidden="true"
+        className="h-16 shrink-0 lg:hidden"
+        style={{ marginBottom: "env(safe-area-inset-bottom)" }}
+      />
 
       {/* Bottom tab bar (mobile) */}
       <nav
