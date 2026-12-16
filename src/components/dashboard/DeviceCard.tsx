@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Droplets, AlertCircle, CheckCircle, XCircle, Play } from "lucide-react";
+import { motion } from "motion/react";
+import { Droplets, AlertCircle, CheckCircle, X, Play } from "lucide-react";
 import { formatWibClock } from "@/lib/format";
 import { formatRelativeTime } from "@/lib/relative-time";
 import type { Device, Session, Reading, Alert } from "@/lib/types";
@@ -94,7 +95,7 @@ export function DeviceCard({
     if (!isOnline) {
       return (
         <div className="flex items-center gap-1.5">
-          <XCircle className="h-4 w-4" style={{ color: "#9ca3af" }} />
+          <X className="h-4 w-4" style={{ color: "#9ca3af" }} />
           <span className="text-sm" style={{ color: "#9ca3af" }}>
             Offline
           </span>
@@ -276,25 +277,35 @@ export function DeviceCard({
             Perangkat offline
           </button>
         ) : isIrrigating ? (
-          <button
+          <motion.button
             type="button"
             onClick={onCloseValve}
+            whileTap={{ scale: 0.97 }}
             className="flex-1 min-h-[44px] px-3 rounded-lg font-medium transition-colors focus:outline-none focus:ring-2"
             style={{ backgroundColor: "#dc2626", color: "#FFFFFF" }}
           >
-            Tutup Valve
-          </button>
+            <div className="flex items-center justify-center gap-2">
+              <X className="h-4 w-4" />
+              <span>Tutup Valve</span>
+            </div>
+          </motion.button>
         ) : (
-          <button
+          <motion.button
             type="button"
             onClick={() => onOpenValve(targetValid ? parsedTarget : undefined)}
             disabled={!targetValid}
+            whileTap={{ scale: 0.97 }}
             className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-3 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2"
             style={{ backgroundColor: "#22c55e", color: "#FFFFFF" }}
           >
-            <Play className="h-4 w-4" />
-            Buka Valve
-          </button>
+            <motion.div
+              animate={targetValid ? { rotate: [0, -10, 0, 10, 0] } : { rotate: 0 }}
+              transition={{ duration: 0.5 }}
+            >
+              <Play className="h-4 w-4" />
+            </motion.div>
+            <span>Buka Valve</span>
+          </motion.button>
         )}
       </div>
     </div>
