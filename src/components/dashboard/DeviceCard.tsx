@@ -26,6 +26,14 @@ export function DeviceCard({
   onCloseValve,
   controlMode,
 }: DeviceCardProps) {
+  // Format device name: "petak1" -> "Petak 1", "Petak 2" -> "Petak 2"
+  const formatDeviceName = (name: string): string => {
+    return name
+      .replace(/petak(\d+)/i, "Petak $1")
+      .replace(/_/g, " ")
+      .replace(/\b\w/g, l => l.toUpperCase());
+  };
+
   const isOnline = isDeviceOnline(device.last_seen_at);
   const lastSession = sessions.find(
     (s) => s.device_id === device.id && s.status === "completed"
@@ -196,13 +204,13 @@ export function DeviceCard({
       {/* Header row */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex-1 min-w-0">
-          <h3 className="font-medium text-base">
-            {device.name}
+          <h3 className="font-medium text-base" title={device.id}>
+            {formatDeviceName(device.name)}{" "}
             <span
               className="block text-xs"
               style={{ color: "var(--text-muted)" }}
             >
-              {device.owner_name ?? "Petak"} • {device.id}
+              {device.owner_name ?? "Petak"}
             </span>
           </h3>
         </div>

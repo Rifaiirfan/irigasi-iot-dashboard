@@ -146,7 +146,10 @@ export function WaterUniformityCard({
       style={{ backgroundColor: "var(--card)", borderColor: "var(--border)" }}
     >
       <div className="flex items-center justify-between">
-        <h3 className="font-medium text-base">Keseragaman Air</h3>
+        <h3 className="font-medium text-base flex items-center gap-2">
+          Keseragaman Air
+          <Info className="h-4 w-4" style={{ color: "var(--text-muted)" }} />
+        </h3>
         <span
           className="px-2 py-0.5 rounded-full text-xs font-medium"
           style={{
