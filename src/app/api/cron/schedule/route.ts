@@ -37,16 +37,22 @@ export async function GET() {
   const currentWeekday = wibNow.getDay() === 0 ? 7 : wibNow.getDay();
   
   console.log(`[${new Date().toISOString()}] Checking schedules for WIB ${currentHours}:${String(currentMinutes).padStart(2, '0')}`);
-
+  console.log(`Current WIB time: ${currentHours}:${String(currentMinutes).padStart(2, '0')}:${String(wibNow.getSeconds()).padStart(2, '0')}`);
+  console.log(`Weekday: ${currentWeekday}`);
+  console.log(`Devices found: ${devices?.length ?? 0}`);
+  
   const triggered: string[] = [];
   
   for (const device of (devices ?? []) as Device[]) {
     const slotMinutes = currentHours * 60 + currentMinutes;
     const deviceMinutes = parseInt(device.schedule_time.split(":")[0]) * 60 + parseInt(device.schedule_time.split(":")[1]);
     
-    if (!device.schedule_days.includes(currentWeekday)) continue;
+    console.log(`Device ${device.id}: schedule_time=${device.schedule_time}, deviceMinutes=${deviceMinutes}, slotMinutes=${slotMinutes}, diff=${Math.abs(deviceMinutes - slotMinutes)}`);
+    console.log(`  schedule_days=${JSON.stringify(device.schedule_days)}, includes_weekday=${device.schedule_days.includes(currentWeekday)}`);
+    
+    if (!device.schedule_days.includes(currentWeekday)) { console.log(`  skip: wrong weekday`); continue; }
     // Trigger within 1 minute of scheduled time (cron runs every minute at :00 seconds)
-    if (Math.abs(deviceMinutes - slotMinutes) > 1) continue;
+    if (Math.abs(deviceMinutes - slotMinutes) > 1) { console.log(`  skip: time diff > 1 min`); continue; }
     
     // Skip online check for testing
     // const lastSeen = device.last_seen_at ? new Date(device.last_seen_at).getTime() : 0;
