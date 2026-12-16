@@ -434,6 +434,18 @@ function NotificationButton() {
       }
     }
 
+    // Notifikasi jadwal berjalan: device yang schedule-enabled dan valve terbuka
+    const runningSchedules = devices.filter(
+      (d) => d.schedule_enabled && d.is_valve_open
+    );
+    for (const device of runningSchedules) {
+      list.push({
+        id: `schedule-${device.id}`,
+        title: `${device.name} sedang menyiram (jadwal)`,
+        detail: `Jadwalkan otomatis aktif pada ${device.schedule_time}`,
+      });
+    }
+
     return list;
   }, [alerts, devices, sessions]);
 
