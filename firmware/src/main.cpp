@@ -12,6 +12,7 @@
 // Variabel Interrupt Flow Sensor & State Valve
 // ============================================================================
 volatile bool valveOpen = false;
+volatile bool pumpOpen = false;
 portMUX_TYPE pulseMux = portMUX_INITIALIZER_UNLOCKED;
 volatile uint32_t sessionPulseCount = 0;
 volatile uint32_t intervalPulseCount = 0;
@@ -67,6 +68,25 @@ uint8_t queueCount = 0;
 void setValve(bool open) {
   valveOpen = open;
   digitalWrite(PIN_RELAY, open ? RELAY_ON : RELAY_OFF);
+}
+
+void setPump(bool on) {
+  pumpOpen = on;
+  // Relay pompa aktif HIGH (NC = OFF, NO = ON)
+  digitalWrite(PIN_PUMP_RELAY, on ? LOW : HIGH);
+}
+
+// Helper untuk start session dengan opsi pompa
+void startSessionWithPump(float targetLiter, const String &sessionId = "") {
+  // 1. Buka valve dulu
+  startOrUpdateSession(targetLiter, sessionId);
+  // 2. Tunggu 2 detik, baru nyalakan pompa
+  // Catatan: delay ini aman karena tidak ada komunikasi kritis dalam 2 detik
+  delay(2000);
+  if (valveOpen) {
+    setPump(true);
+    Serial.printf("[START] POMPA DITNYALKAN setelah valve terbuka. Target: %.2f L\n", targetLiter);
+  }
 }
 
 void updateStatusLed() {
@@ -340,6 +360,10 @@ void stopSession(const char *reason) {
   }
 
   setValve(false);
+  // Matikan pompa jika aktif
+  if (pumpOpen) {
+    setPump(false);
+  }
   uint32_t totalPulses = readSessionPulses();
   currentTotalLiter = static_cast<float>(totalPulses) / PULSES_PER_LITER;
   currentFlowLpm = 0.0f;
@@ -401,6 +425,12 @@ void pollServerCommand() {
           float reqTarget = doc["targetLiter"] | DEFAULT_TARGET_LITER;
           String sessionId = doc["sessionId"] | "";
           startOrUpdateSession(reqTarget, sessionId);
+        } else if (strcmp(action, "open_with_pump") == 0) {
+          float reqTarget = doc["targetLiter"] | DEFAULT_TARGET_LITER;
+          String sessionId = doc["sessionId"] | "";
+          startSessionWithPump(reqTarget, sessionId);
+        } else if (strcmp(action, "stop_with_pump") == 0) {
+          stopSession("PERINTAH_SERVER");
         } else if (strcmp(action, "stop") == 0) {
           stopSession("PERINTAH_SERVER");
         }
@@ -466,6 +496,21 @@ void handleSerialCommand(String cmd) {
   } else if (cmd.startsWith("open ")) {
     float reqLiter = cmd.substring(5).toFloat();
     startOrUpdateSession(reqLiter);
+  } else if (cmd == "open_pump") {
+    startSessionWithPump(DEFAULT_TARGET_LITER);
+  } else if (cmd.startsWith("open_pump ")) {
+    float reqLiter = cmd.substring(10).toFloat();
+    startSessionWithPump(reqLiter);
+  } else if (cmd == "pump_on") {
+    if (!valveOpen) {
+      Serial.println("[ERROR] Buka valve dulu baru nyalakan pompa!");
+      return;
+    }
+    setPump(true);
+    Serial.println("[PUMP] DITNYALKAN manual.");
+  } else if (cmd == "pump_off") {
+    setPump(false);
+    Serial.println("[PUMP] DIMATIKAN manual.");
   } else if (cmd == "stop") {
     stopSession("PERINTAH_MANUAL");
   } else if (cmd == "reset") {
@@ -491,15 +536,15 @@ void handleSerialCommand(String cmd) {
   } else if (cmd == "time") {
     printClockStatus();
   } else if (cmd == "status") {
-    Serial.printf("[STATUS] WiFi: %s | Valve: %s | Debit: %.2f L/mnt | Total: %.3f / %.2f L | Raw: %lu pulsa\n",
+    Serial.printf("[STATUS] WiFi: %s | Valve: %s | Pompa: %s | Debit: %.2f L/mnt | Total: %.3f / %.2f L | Raw: %lu pulsa\n",
                   WiFi.status() == WL_CONNECTED ? "OK" : "PUTUS",
                   valveOpen ? "ON" : "OFF",
+                  pumpOpen ? "ON" : "OFF",
                   currentFlowLpm,
                   currentTotalLiter,
                   targetLiter,
                   readRawPulses());
-  } else {
-    Serial.println("[INFO] Perintah: open [liter] | stop | status | queue | time | pulse | debug | reset | wifi");
+    Serial.printf("[INFO] Perintah: open [liter] | stop | open_pump [liter] | pump_on | pump_off | status | queue | time | pulse | debug | reset | wifi");
   }
 }
 
@@ -511,6 +556,11 @@ void setup() {
   digitalWrite(PIN_RELAY, RELAY_OFF);
   pinMode(PIN_RELAY, OUTPUT);
   valveOpen = false;
+  
+  // Pump relay setup (active HIGH)
+  pinMode(PIN_PUMP_RELAY, OUTPUT);
+  digitalWrite(PIN_PUMP_RELAY, HIGH);  // Relay OFF = HIGH (NC normally closed)
+  pumpOpen = false;
 
   // LED status: mati sampai WiFi + server backend benar-benar terhubung
   pinMode(PIN_STATUS_LED, OUTPUT);

@@ -6,7 +6,8 @@
 // Pin Hardware (jangan ubah tanpa cek wiring PCB)
 // ============================================================================
 constexpr uint8_t PIN_FLOW_SENSOR = 27;  // Input pulsa ZJ-S201 via pembagi tegangan 10k+20k (tanpa pull-up internal)
-constexpr uint8_t PIN_RELAY       = 26;  // Output ke pin IN modul relay 1 channel
+constexpr uint8_t PIN_RELAY       = 26;  // Output ke pin IN modul relay 1 channel (solenoid)
+constexpr uint8_t PIN_PUMP_RELAY  = 25;  // Output ke pin IN modul relay pompa
 constexpr uint8_t PIN_STATUS_LED  = 2;   // LED indikator status (built-in ESP32 DevKit biasanya GPIO2)
 
 // ============================================================================

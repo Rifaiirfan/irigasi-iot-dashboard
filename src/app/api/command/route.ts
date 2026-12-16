@@ -104,8 +104,9 @@ export async function GET(request: Request) {
 
 interface CreateCommandBody {
   deviceId?: string;
-  action?: "open" | "stop";
+  action?: "open" | "stop" | "open_with_pump" | "stop_with_pump";
   targetLiter?: number;
+  includesPump?: boolean;
 }
 
 export async function POST(request: Request) {
@@ -130,14 +131,14 @@ export async function POST(request: Request) {
   if (typeof deviceId !== "string" || !DEVICE_ID_REGEX.test(deviceId)) {
     return NextResponse.json({ error: "Invalid deviceId" }, { status: 400 });
   }
-  if (action !== "open" && action !== "stop") {
+  if (action !== "open" && action !== "stop" && action !== "open_with_pump" && action !== "stop_with_pump") {
     return NextResponse.json(
-      { error: "action must be 'open' or 'stop'" },
+      { error: "action must be 'open', 'stop', 'open_with_pump', or 'stop_with_pump'" },
       { status: 400 }
     );
   }
   if (
-    action === "open" &&
+    (action === "open" || action === "open_with_pump") &&
     (typeof targetLiter !== "number" ||
       !Number.isFinite(targetLiter) ||
       targetLiter <= 0 ||
@@ -164,7 +165,7 @@ export async function POST(request: Request) {
     device.last_seen_at !== null &&
     Date.now() - new Date(device.last_seen_at).getTime() < 90_000;
 
-  if (action === "open" && !isOnline) {
+  if ((action === "open" || action === "open_with_pump") && !isOnline) {
     return NextResponse.json(
       {
         error:
@@ -186,7 +187,7 @@ export async function POST(request: Request) {
     .insert({
       device_id: deviceId,
       action,
-      target_liter: action === "open" ? targetLiter : null,
+      target_liter: (action === "open" || action === "open_with_pump") ? targetLiter : null,
       status: "pending",
       created_by: user.id,
     })

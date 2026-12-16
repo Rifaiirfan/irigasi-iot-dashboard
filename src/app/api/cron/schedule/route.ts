@@ -14,6 +14,7 @@ interface Device {
   schedule_days: number[];
   base_target_liter: number;
   last_seen_at: string | null;
+  include_pump?: boolean;  // optional field for pump control in schedules
 }
 
 export async function GET() {
@@ -21,7 +22,7 @@ export async function GET() {
   
   const { data: devices, error: devicesError } = await admin
     .from("devices")
-    .select("id, schedule_enabled, schedule_time, schedule_days, base_target_liter, last_seen_at")
+    .select("id, schedule_enabled, schedule_time, schedule_days, base_target_liter, last_seen_at, include_pump")
     .eq("schedule_enabled", true);
 
   if (devicesError) {
@@ -81,7 +82,7 @@ export async function GET() {
       .from("commands")
       .insert({
         device_id: device.id,
-        action: "open",
+        action: device.include_pump ? "open_with_pump" : "open",
         target_liter: device.base_target_liter,
         status: "pending",
         created_by: "schedule-cron",
@@ -90,7 +91,8 @@ export async function GET() {
     if (insertErr) {
       console.error(`Error creating command for ${device.id}:`, insertErr);
     } else {
-      console.log(`Triggered: ${device.id} -> Buka valve`);
+      const actionName = device.include_pump ? "Buka valve + pompa" : "Buka valve";
+      console.log(`Triggered: ${device.id} -> ${actionName}`);
       triggered.push(device.id);
     }
   }
