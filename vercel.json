@@ -9,12 +9,11 @@
       ]
     }
   },
-  "schedules": [
-    {
-      "name": "irrigation-schedule-runner",
+  "schedules": {
+    "irrigation-schedule-runner": {
       "schedule": "* * * * *",
       "timezone": "Asia/Jakarta",
       "function": "src/app/api/cron/schedule"
     }
-  ]
+  }
 }
