@@ -249,9 +249,9 @@ function ShellContent({ children }: { children: React.ReactNode }) {
     </aside>
 
     {/* Main content */}
-    <main 
-      className="flex-1 overflow-y-auto pb-20 lg:pb-0"
-      style={{ padding: `var(--header-h) 1.5rem 1rem` }}
+    <main
+      className="flex-1 overflow-y-auto pb-20 lg:pb-0 lg:col-start-2 lg:pt-[var(--header-h)]"
+      style={{ padding: "0.75rem" }}
     >
       <div className="max-w-[1200px] mx-auto" style={{ overflow: "hidden" }}>
         {children}
