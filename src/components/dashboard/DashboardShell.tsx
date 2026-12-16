@@ -55,10 +55,11 @@ const NAV_ITEMS: NavItem[] = [
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
   <DashboardProvider>
-    {/* CSS variable for header height - set dynamically via ref */}
+    {/* CSS variables for layout */}
     <style>{`
       :root {
         --header-h: 48px;
+        --sidebar-w: 9rem;
       }
       @media (max-width: 1023px) {
         :root {
@@ -111,142 +112,151 @@ function ShellContent({ children }: { children: React.ReactNode }) {
   }, [theme]);
 
   return (
-  <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] lg:pl-56">
+  <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] grid lg:grid-cols-[var(--sidebar-w)_1fr]">
     {/* Topbar - header with dynamic height reference */}
     <header
       ref={headerRef}
-      className="sticky top-0 z-30 border-b"
+      className="sticky top-0 z-40 border-b"
       style={{ backgroundColor: "var(--card)", borderColor: "var(--border)" }}
     >
       <div className="flex items-center justify-between px-4 py-2.5">
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden btn btn-quiet min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border focus:outline-none"
-              style={{
-                backgroundColor: "var(--water-soft)",
-                borderColor: "var(--border)",
-                color: "var(--water)",
-              }}
-              aria-label="Menu"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <div
-              className="flex h-9 w-9 items-center justify-center rounded-lg border"
-              style={{
-                backgroundColor: "var(--water-soft)",
-                borderColor: "var(--border)",
-                color: "var(--water)",
-              }}
-            >
-              <Droplets className="h-5 w-5" />
-            </div>
-            <div>
-              <span
-                className="font-display text-base font-bold tracking-tight"
-                style={{ color: "var(--text)" }}
-              >
-                HydroFlow
-              </span>
-            </div>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            className="lg:hidden btn btn-quiet min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border focus:outline-none"
+            style={{
+              backgroundColor: "var(--water-soft)",
+              borderColor: "var(--border)",
+              color: "var(--water)",
+            }}
+            aria-label="Menu"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+          <div
+            className="flex h-9 w-9 items-center justify-center rounded-lg border"
+            style={{
+              backgroundColor: "var(--water-soft)",
+              borderColor: "var(--border)",
+              color: "var(--water)",
+            }}
+          >
+            <Droplets className="h-5 w-5" />
           </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <ThemeToggle />
-            <RefreshButton />
-            <NotificationButton />
-            <LogoutButton />
+          <div>
+            <span
+              className="font-display text-base font-bold tracking-tight"
+              style={{ color: "var(--text)" }}
+            >
+              HydroFlow
+            </span>
           </div>
         </div>
-      </header>
 
-      {/* Mobile sidebar overlay */}
-      <AnimatePresence>
-        {sidebarOpen && (
-          <div className="fixed inset-0 z-40 lg:hidden">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0 bg-black/30"
-              onClick={() => setSidebarOpen(false)}
-            />
-            <motion.aside
-              initial={{ x: -280 }}
-              animate={{ x: 0 }}
-              exit={{ x: -280 }}
-              transition={{
-                duration: MOTION_DURATION.transition,
-                ease: MOTION_EASE_OUT,
-              }}
-              className="absolute top-0 left-0 h-full w-72 border-r p-3 flex flex-col overflow-y-auto overscroll-contain"
-              style={{
-                backgroundColor: "var(--card)",
-                borderColor: "var(--border)",
-              }}
-            >
-              <div className="flex items-center justify-between px-3 mb-2">
-                <p
-                  className="text-[11px] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--text-muted)" }}
-                >
-                  Menu
-                </p>
-                <button
-                  type="button"
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <ThemeToggle />
+          <RefreshButton />
+          <NotificationButton />
+          <LogoutButton />
+        </div>
+      </div>
+    </header>
+
+    {/* Mobile sidebar overlay */}
+    <AnimatePresence>
+      {sidebarOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 bg-black/30"
+            onClick={() => setSidebarOpen(false)}
+          />
+          <motion.aside
+            initial={{ x: -280 }}
+            animate={{ x: 0 }}
+            exit={{ x: -280 }}
+            transition={{
+              duration: MOTION_DURATION.transition,
+              ease: MOTION_EASE_OUT,
+            }}
+            className="absolute top-0 left-0 h-full w-72 border-r p-3 flex flex-col overflow-y-auto overscroll-contain"
+            style={{
+              backgroundColor: "var(--card)",
+              borderColor: "var(--border)",
+            }}
+          >
+            <div className="flex items-center justify-between px-3 mb-2">
+              <p
+                className="text-[11px] font-semibold uppercase tracking-wider"
+                style={{ color: "var(--text-muted)" }}
+              >
+                Menu
+              </p>
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                aria-label="Tutup menu"
+                className="btn btn-quiet min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg"
+                style={{ color: "var(--text-muted)" }}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <nav className="space-y-1">
+              {NAV_ITEMS.map((item) => (
+                <NavLink
+                  key={item.href}
+                  item={item}
+                  active={pathname === item.href}
+                  layoutId="sidebarActiveMobile"
                   onClick={() => setSidebarOpen(false)}
-                  aria-label="Tutup menu"
-                  className="btn btn-quiet min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg"
-                  style={{ color: "var(--text-muted)" }}
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <nav className="space-y-1">
-                {NAV_ITEMS.map((item) => (
-                  <NavLink
-                    key={item.href}
-                    item={item}
-                    active={pathname === item.href}
-                    layoutId="sidebarActiveMobile"
-                    onClick={() => setSidebarOpen(false)}
-                  />
-                ))}
-              </nav>
-            </motion.aside>
-          </div>
-        )}
-      </AnimatePresence>
+                />
+              ))}
+            </nav>
+          </motion.aside>
+        </div>
+      )}
+    </AnimatePresence>
 
-      {/* Desktop sidebar - positioned below header */}
-      <aside
-        className="hidden lg:flex lg:w-56 lg:flex-col lg:fixed lg:pt-[var(--header-h)] lg:h-[calc(100dvh-var(--header-h))] lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:p-3"
-        style={{ backgroundColor: "var(--card)", borderColor: "var(--border)" }}
+    {/* Desktop sidebar - positioned below header */}
+    <aside
+      className="hidden lg:flex lg:flex-col lg:fixed lg:pt-[var(--header-h)] lg:h-[calc(100dvh-var(--header-h))] lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:p-3"
+      style={{ 
+        width: "var(--sidebar-w)",
+        backgroundColor: "var(--card)", 
+        borderColor: "var(--border)" 
+      }}
+    >
+      <p
+        className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider"
+        style={{ color: "var(--text-muted)" }}
       >
-        <p
-          className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--text-muted)" }}
-        >
-          Menu
-        </p>
-        <nav className="space-y-1">
-          {NAV_ITEMS.map((item) => (
-            <NavLink
-              key={item.href}
-              item={item}
-              active={pathname === item.href}
-              layoutId="sidebarActive"
-            />
-          ))}
-        </nav>
-      </aside>
+        Menu
+      </p>
+      <nav className="space-y-1">
+        {NAV_ITEMS.map((item) => (
+          <NavLink
+            key={item.href}
+            item={item}
+            active={pathname === item.href}
+            layoutId="sidebarActive"
+          />
+        ))}
+      </nav>
+    </aside>
 
-      {/* Main content - scrollable area with bottom padding for fixed nav */}
-      <main className="flex-1 p-4 sm:p-6 max-w-5xl w-full mx-auto overflow-y-auto pb-20" style={{ paddingTop: "var(--header-h)" }}>
+    {/* Main content */}
+    <main 
+      className="flex-1 overflow-y-auto pb-20 lg:pb-0"
+      style={{ padding: `var(--header-h) 1.5rem 1rem` }}
+    >
+      <div className="max-w-[1200px] mx-auto" style={{ overflow: "hidden" }}>
         {children}
-      </main>
+      </div>
+    </main>
       
       {/* Bottom tab bar (mobile) */}
       <nav

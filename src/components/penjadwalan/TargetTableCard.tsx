@@ -51,11 +51,11 @@ export function TargetTableCard({
         <table className="w-full min-w-[560px] text-left text-sm">
           <thead>
             <tr className="border-b" style={{ borderColor: "var(--border)" }}>
-              <th className="px-3 py-2">Ikut jadwal</th>
-              <th className="px-3 py-2">Nama</th>
-              <th className="px-3 py-2">Status</th>
-              <th className="px-3 py-2">Target (L)</th>
-              <th className="px-3 py-2">Dosis</th>
+              <th className="px-3 py-2 min-w-[80px]">Ikut jadwal</th>
+              <th className="px-3 py-2 min-w-[100px]">Nama</th>
+              <th className="px-3 py-2 min-w-[80px]">Status</th>
+              <th className="px-3 py-2 min-w-[100px]">Target (L)</th>
+              <th className="px-3 py-2 min-w-[80px]">Dosis</th>
             </tr>
           </thead>
           <tbody>

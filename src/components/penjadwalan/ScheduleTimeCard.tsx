@@ -1,6 +1,6 @@
 "use client";
 
-import { SCHEDULE_DAY_OPTIONS, isValidScheduleTime } from "@/lib/schedule";
+import { ALL_SCHEDULE_DAYS, SCHEDULE_DAY_OPTIONS, isValidScheduleTime } from "@/lib/schedule";
 import { Switch } from "../ui/Switch";
 
 interface ScheduleTimeCardProps {
@@ -72,7 +72,19 @@ export function ScheduleTimeCard({
       {/* Hari */}
       <div>
         <p className="block text-sm font-medium mb-2">Hari Jadwal</p>
-        <div className="grid grid-cols-7 gap-1.5">
+        <div className="flex flex-wrap gap-2">
+          {/* Semua button */}
+          <button
+            type="button"
+            onClick={() => onDaysChange([...days])}
+            aria-pressed={days.length === ALL_SCHEDULE_DAYS.length}
+            className={`btn btn-quiet min-h-[44px] min-w-[44px] rounded-lg text-xs font-medium focus:outline-none ${
+              days.length === ALL_SCHEDULE_DAYS.length ? "btn-primary btn-lift" : ""
+            }`}
+          >
+            Semua
+          </button>
+          {/* Day chips */}
           {SCHEDULE_DAY_OPTIONS.map((day) => {
             const active = days.includes(day.value);
             return (
@@ -82,7 +94,7 @@ export function ScheduleTimeCard({
                 onClick={() => toggleDay(day.value)}
                 aria-pressed={active}
                 title={day.label}
-                className={`btn min-h-[44px] rounded-lg text-xs font-medium focus:outline-none ${
+                className={`btn min-h-[44px] min-w-[44px] rounded-lg text-xs font-medium focus:outline-none ${
                   active ? "btn-primary btn-lift" : "btn-subtle btn-quiet"
                 }`}
               >
