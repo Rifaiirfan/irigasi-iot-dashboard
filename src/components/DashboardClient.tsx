@@ -188,11 +188,28 @@ export function DashboardClient({
           return;
         }
         const data = await res.json();
-        setDevices(data.devices ?? []);
+        const nextDevices: Device[] = data.devices ?? [];
+        setDevices(nextDevices);
         setSessions(data.sessions ?? []);
         setReadings(data.readings ?? []);
         setAlerts(data.alerts ?? []);
         setFetchError(null);
+        // Majukan fase stepper berdasarkan status valve terbaru (monoton).
+        setTrackedCmd((prev) => {
+          if (!prev) return prev;
+          const dev = nextDevices.find((d) => d.id === prev.deviceId);
+          if (!dev) return prev;
+          if (
+            (prev.phase === "waiting" || prev.phase === "received") &&
+            dev.is_valve_open
+          ) {
+            return { deviceId: dev.id, phase: "running" };
+          }
+          if (prev.phase === "running" && !dev.is_valve_open) {
+            return { deviceId: dev.id, phase: "done" };
+          }
+          return prev;
+        });
       } catch {
         setFetchError("Koneksi ke server terputus. Mencoba ulang...");
       } finally {
@@ -207,23 +224,8 @@ export function DashboardClient({
     return () => clearInterval(timer);
   }, [refreshData]);
 
-  // Fase stepper diturunkan dari status perangkat aktual (tanpa setState di effect).
-  const trackedCmdPhase = useMemo(() => {
-    if (!trackedCmd) return null;
-    const dev = devices.find((d) => d.id === trackedCmd.deviceId);
-    if (!dev) return trackedCmd;
-
-    if (
-      (trackedCmd.phase === "waiting" || trackedCmd.phase === "received") &&
-      dev.is_valve_open
-    ) {
-      return { deviceId: dev.id, phase: "running" as CommandPhase };
-    }
-    if (trackedCmd.phase === "running" && !dev.is_valve_open) {
-      return { deviceId: dev.id, phase: "done" as CommandPhase };
-    }
-    return trackedCmd;
-  }, [devices, trackedCmd]);
+  // Fase stepper dimajukan di refreshData (bukan di effect) agar monoton:
+  // waiting/received -> running -> done.
 
   const notifications = useMemo(() => {
     const list: {
@@ -841,7 +843,7 @@ export function DashboardClient({
                   selectedDeviceId={selectedDeviceId}
                   targetInput={targetInput}
                   sending={sending}
-                  trackedCmd={trackedCmdPhase}
+                  trackedCmd={trackedCmd}
                   mode={controlMode}
                   onModeChange={changeControlMode}
                   onSelectDevice={selectDevice}
