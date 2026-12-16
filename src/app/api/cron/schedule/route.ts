@@ -5,8 +5,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-const WIB_TIMEZONE = "Asia/Jakarta";
-
 interface Device {
   id: string;
   schedule_enabled: boolean;
@@ -31,15 +29,14 @@ export async function GET() {
   }
 
   const now = new Date();
-  const wibNow = new Date(now.toLocaleString("en-US", { timeZone: WIB_TIMEZONE }));
+  // WIB = UTC+7, convert UTC to WIB
+  const wibNow = new Date(now.getTime() + 7 * 60 * 60 * 1000);
   
   const currentHours = wibNow.getHours();
   const currentMinutes = wibNow.getMinutes();
-  const currentWeekday = wibNow.getDay() === 0 ? 7 : wibNow.getDay();
+  const currentWeekday = wibNow.getDay() === 0 ? 7 : wibNow.getDay(); // Sunday=7, Mon=1, ...Sat=6
   
   console.log(`[${new Date().toISOString()}] Checking schedules for WIB ${currentHours}:${String(currentMinutes).padStart(2, '0')}`);
-  console.log(`Current WIB time: ${currentHours}:${String(currentMinutes).padStart(2, '0')}:${String(wibNow.getSeconds()).padStart(2, '0')}`);
-  console.log(`Weekday: ${currentWeekday}`);
   console.log(`Devices found: ${devices?.length ?? 0}`, devices);
   
   const triggered: string[] = [];
