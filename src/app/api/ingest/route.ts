@@ -158,6 +158,19 @@ export async function POST(request: Request) {
     const existing = (existingRaw as IrrigationSession | null) ?? null;
 
     if (!existing) {
+      if (event === "session_start") {
+        // Tutup sesi aktif lama yang menggantung (mis. reboot sebelum session_end)
+        await admin
+          .from("sessions")
+          .update({
+            status: "completed",
+            ended_at: nowIso,
+            stop_reason: "DIGANTI_SESI_BARU",
+          })
+          .eq("device_id", deviceId)
+          .eq("status", "active");
+      }
+
       // Sesi belum ada di database (mis. session_start gagal terkirim karena
       // jaringan putus lalu event berikutnya masuk lewat antrean NVS).
       const finalTarget = targetLiter ?? 2.0;
@@ -254,7 +267,7 @@ export async function POST(request: Request) {
             ended_at: nowIso,
             stop_reason: "DIGANTI_SESI_BARU",
             deviation_pct: computeDeviationPct(
-              activeSession.target_liter,
+              activeSession.actual_liter ?? 0,
               activeSession.target_liter
             ),
           })
@@ -338,13 +351,30 @@ export async function POST(request: Request) {
         .from("devices")
         .update({ last_session_liter: sessionLiter })
         .eq("id", deviceId);
-    } else if (activeSession) {
+    } else if (activeSession && valveOpen) {
       const patch: Record<string, unknown> = {
         actual_liter: Math.max(activeSession.actual_liter ?? 0, sessionLiter),
       };
       if (targetLiter !== undefined) patch.target_liter = targetLiter;
       await admin.from("sessions").update(patch).eq("id", activeSession.id);
       sessionId = activeSession.id;
+    } else if (activeSession && !valveOpen) {
+      // ESP32 mengirim telemetri idle setelah reboot / kehilangan session_end:
+      // jangan timpa target_liter dengan default boot (2 L); tutup sesi menggantung.
+      await admin
+        .from("sessions")
+        .update({
+          status: "completed",
+          ended_at: nowIso,
+          stop_reason: "TERPUTUS_REBOOT",
+          deviation_pct: computeDeviationPct(
+            activeSession.actual_liter ?? 0,
+            activeSession.target_liter
+          ),
+        })
+        .eq("id", activeSession.id)
+        .eq("status", "active");
+      sessionId = null;
     } else if (valveOpen) {
       // Telemetri tanpa sesi aktif saat valve terbuka (mis. firmware lama):
       // buat sesi berjalan. Saat valve tertutup, sessionLiter adalah sisa
